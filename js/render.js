@@ -213,7 +213,7 @@
       ctx.strokeStyle = "#fff4c8";
       strokeRound(ctx, badgeX + 2, badgeY + 2, badgeW - 4, badgeH - 4, 5);
     }
-    const cost = "$" + spec.cost;
+    const cost = B.moneyText(spec.cost, true);
     const tagW = Math.min(w - 8, Math.max(36, w * 0.72));
     const tagX = x + (w - tagW) / 2;
     const tagY = py + h - tagH - 2;
@@ -271,7 +271,7 @@
       const name = spec.label || "";
       const ns = fitSize(ctx, name, w - ih - 62, 14);
       label(ctx, name, x + ih + 12, py + h / 2 - 1, ns, INK, null, 0);
-      const cost = "$" + spec.cost;
+      const cost = B.moneyText(spec.cost, true);
       const affordable = spec.affordable !== false;
       font(ctx, 12);
       const cw = Math.max(36, ctx.measureText(cost).width + 12);
@@ -299,7 +299,7 @@
       const name = spec.label || "";
       const ns = fitSize(ctx, name, w - 10, nameSize);
       label(ctx, name, x + w / 2, nameY, ns, INK, null, 0);
-      const cost = "$" + spec.cost;
+      const cost = B.moneyText(spec.cost, true);
       const affordable = spec.affordable !== false;
       font(ctx, priceSize);
       const cw = Math.max(32, ctx.measureText(cost).width + 10);
@@ -2099,15 +2099,23 @@
     ctx.textBaseline = "middle";
     label(ctx, String(state.lives), 42, py + pillH / 2 + 1, 18, INK, null, 0);
 
-    pill(108, 112);
-    drawCoin(ctx, 126, py + pillH / 2, 8);
-    ctx.textAlign = "left";
-    label(ctx, String(state.cash), 140, py + pillH / 2 + 1, 18, INK, null, 0);
-
     const snd = 44;
     const sndX = L.vw - 8 - snd;
     const roundW = 84;
     const roundX = sndX - 8 - roundW;
+    const cashText = B.moneyText(state.cash);
+    const cashCompact = B.moneyText(state.cash, true);
+    font(ctx, 16);
+    const cashX = 102;
+    const cashMax = Math.max(108, roundX - 8 - cashX);
+    const cashW = Math.min(cashMax, Math.max(112, ctx.measureText(cashText).width + 44));
+    pill(cashX, cashW);
+    drawCoin(ctx, cashX + 16, py + pillH / 2, 8);
+    ctx.textAlign = "left";
+    const shown = ctx.measureText(cashText).width <= cashW - 34 ? cashText : cashCompact;
+    const cashSize = fitSize(ctx, shown, cashW - 34, 16);
+    label(ctx, shown, cashX + 30, py + pillH / 2 + 1, cashSize, INK, null, 0);
+
     pill(roundX, roundW);
     const n = B.waves.length;
     let num = "1/" + n;
@@ -2196,7 +2204,7 @@
       drawPortrait(ctx, state.placing, rect.x, rect.y, pw, rect.h - 2);
       const tx = rect.x + pw + 6;
       const maxW = rect.w - pw - 10;
-      label(ctx, def.name + "  $" + B.pay(def.cost), tx, rect.y + 12, rect.h < 56 ? 13 : 15, INK, null, 0);
+      label(ctx, def.name + "  " + B.moneyText(B.pay(def.cost), rect.w < 280), tx, rect.y + 12, rect.h < 56 ? 13 : 15, INK, null, 0);
       font(ctx, 11);
       ctx.fillStyle = "#5c4630";
       ctx.textAlign = "left";
@@ -2258,14 +2266,14 @@
     let lip = "#8d867c";
     if (!state.waveActive && canSend) {
       startLabel = "START ROUND";
-      startSub = "Round " + (state.started + 1) + "   +$" + B.waves[state.started].reward;
+      startSub = "Round " + (state.started + 1) + "   +" + B.moneyText(B.dollars(B.waves[state.started].reward), true);
       disabled = false;
       top = "#d5d6a0";
       bot = "#5c7a3a";
       lip = "#2c3c22";
     } else if (early) {
       startLabel = "SEND NEXT";
-      startSub = "+$" + B.meta.earlyWaveBonus + " hurry bonus";
+      startSub = "+" + B.moneyText(B.dollars(B.meta.earlyWaveBonus), true) + " hurry bonus";
       disabled = false;
       top = "#ffe08a";
       bot = "#ff9a1f";
@@ -2368,7 +2376,7 @@
     if (set.aura) push("Friends shoot faster");
     if (set.ace) push("A heavy shot");
     if (set.mark) push("Marks targets");
-    if (set.wavePay) push("+$" + set.wavePay + " a round");
+    if (set.wavePay) push("+" + B.moneyText(B.dollars(set.wavePay), true) + " a round");
     if (set.aid) push("Friends nearby");
     if (set.cone && !bits.length) push("Wider jet");
     return bits.join(" · ");
@@ -2399,7 +2407,7 @@
       w: w,
       h: h,
       label: next ? p.name + " " + (cur + 1) : p.name + " max",
-      sub: !next ? "Path finished" : capped ? "Past the 6-chevron cap" : (effect || next.name) + "  $" + B.pay(next.cost) + chev,
+      sub: !next ? "Path finished" : capped ? "Past the 6-chevron cap" : (effect || next.name) + "  " + B.moneyText(B.pay(next.cost), w < 200) + chev,
       labelSize: tight ? 13 : 15,
       subSize: tight ? 11 : 12,
       fillTop: next && !capped ? "#c8f8b0" : "#efe6d2",
@@ -2458,7 +2466,7 @@
       y: y,
       w: half,
       h: sellH,
-      label: "Sell +$" + root.BOTG.refund(tower),
+      label: "Sell " + B.moneyText(root.BOTG.refund(tower), true),
       labelSize: 14,
       fillTop: "#ffd0c8",
       fillBot: "#f09890",
@@ -2527,7 +2535,7 @@
       y: y,
       w: sellW,
       h: h,
-      label: "Sell +$" + root.BOTG.refund(tower),
+      label: "Sell " + B.moneyText(root.BOTG.refund(tower), true),
       labelSize: 12,
       fillTop: "#ffd0c8",
       fillBot: "#f09890",

@@ -333,7 +333,7 @@
       }
     }
     const cost = B.pay(B.towers[type].cost);
-    if (state.cash < cost) return { ok: false, reason: `Need $${cost}.` };
+    if (state.cash < cost) return { ok: false, reason: "Need " + B.moneyText(cost) + "." };
     return { ok: true, reason: "" };
   }
 
@@ -416,7 +416,7 @@
     audio.play("place");
     if (type === "engineer") audio.play("wrench");
     if (type === "tent") audio.play("tent");
-    floater(x, y - 26, `-$${paid}`, "#fff6d0", 0.7);
+    floater(x, y - 26, "-" + B.moneyText(paid, true), "#fff6d0", 0.7);
   }
 
   function pick(key) {
@@ -463,7 +463,7 @@
     const up = path.tiers[cur];
     const price = B.pay(up.cost);
     if (state.cash < price) {
-      toast("Need $" + price + ".");
+      toast("Need " + B.moneyText(price) + ".");
       audio.play("deny");
       return;
     }
@@ -481,7 +481,7 @@
     const pay = refund(tower);
     state.cash += pay;
     spawnPoof(tower.x, tower.y, 0.7, false);
-    floater(tower.x, tower.y - 20, `+$${pay}`, "#fff6d0", 0.8);
+    floater(tower.x, tower.y - 20, "+" + B.moneyText(pay, true), "#fff6d0", 0.8);
     state.towers = state.towers.filter((t) => t.id !== tower.id);
     state.selectedId = null;
     audio.play("sell");
@@ -565,8 +565,9 @@
       const base = state.waveClock + 0.3;
       for (const item of items) state.spawnQueue.push({ type: item.type, at: item.at + base });
       state.spawnQueue.sort((a, b) => a.at - b.at);
-      state.cash += B.meta.earlyWaveBonus;
-      floater(200, 250, `Early send +$${B.meta.earlyWaveBonus}`, "#ffe56a", 1.1);
+      const hurry = B.dollars(B.meta.earlyWaveBonus);
+      state.cash += hurry;
+      floater(200, 250, "Early send +" + B.moneyText(hurry, true), "#ffe56a", 1.1);
     } else {
       state.waveClock = 0;
       state.spawnQueue = items;
@@ -674,7 +675,8 @@
     enemy.dead = true;
     enemy.dying = 0.42;
     enemy.hp = 0;
-    state.cash += Math.max(1, Math.round(enemy.cash * ((B.difficulties[state.difficulty] || {}).cashDrop || 1)));
+    const bounty = B.dollars(Math.max(1, Math.round(enemy.cash * ((B.difficulties[state.difficulty] || {}).cashDrop || 1))));
+    state.cash += bounty;
     state.takedowns = (state.takedowns || 0) + 1;
     if (enemy.credit) {
       const row = (state.scoreboard || []).find((r) => r.id === enemy.credit);
@@ -685,7 +687,7 @@
     const boss = !!B.enemies[enemy.type].boss;
     const scale = boss ? 2.15 : enemy.type === "jeep" ? 1.35 : enemy.type === "heavy" ? 1.15 : 1;
     spawnPoof(enemy.x, enemy.y, scale, true);
-    floater(enemy.x, enemy.y - 22, "+$" + enemy.cash, "#ffe14a", 0.9, "coin");
+    floater(enemy.x, enemy.y - 22, "+" + B.moneyText(bounty, true), "#ffe14a", 0.9, "coin");
     spawnSparks(enemy.x, enemy.y, "#ffe56a");
     audio.play(boss ? "bossPoof" : "down");
     if (boss) state.shake = Math.max(state.shake, state.reducedMotion ? 0 : 8);
@@ -1486,8 +1488,9 @@
         for (const tower of state.towers) {
           supply += B.statsFor(tower.type, tower.ranks).wavePay || 0;
         }
-        state.cash += purse + supply;
-        floater(200, 240, supply ? `Wave purse +$${purse + supply}` : `Wave purse +$${purse}`, "#ffe56a", 1.2);
+        const paid = B.dollars(purse + supply);
+        state.cash += paid;
+        floater(200, 240, "Wave purse +" + B.moneyText(paid, true), "#ffe56a", 1.2);
         audio.play("clear");
         let livesBack = 0;
         for (const tower of state.towers) {
@@ -1499,7 +1502,7 @@
           showBanner(
             "Lane clear",
             "Round " + state.rewarded + " holds",
-            "Purse +$" + (purse + supply) + ". Plant or upgrade, then send the next one.",
+            "Purse " + B.moneyText(B.dollars(purse + supply)) + ". Plant or upgrade, then send the next one.",
             "clear"
           );
         }
@@ -1932,6 +1935,7 @@
       state.lives += map.hardRelief.lives || 0;
       state.cash += map.hardRelief.cash || 0;
     }
+    state.cash = B.dollars(state.cash);
     grantRankKits();
     state.debug = debug;
     state.reducedMotion = motion;
@@ -2014,7 +2018,7 @@
     state.screen = "play";
     state.towers = keepTowers;
     state.placedCount = keepTowers.length;
-    state.cash = Math.max(state.cash, 400);
+    state.cash = Math.max(state.cash, B.dollars(400));
     const index = Math.max(1, Math.min(B.waves.length, waveNumber | 0));
     state.started = index - 1;
     state.rewarded = index - 1;
