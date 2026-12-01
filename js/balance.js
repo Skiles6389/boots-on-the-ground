@@ -10,7 +10,7 @@
       startingLives: 30,
       sellRefund: 0.7,
       earlyWaveBonus: 30,
-      speeds: [1, 2],
+      speeds: [1, 2, 0],
     },
 
     view: {
