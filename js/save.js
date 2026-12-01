@@ -40,6 +40,10 @@
       if (!this.data.challenge) this.data.challenge = "normal";
       if (!this.data.challenges) this.data.challenges = {};
       if (!Array.isArray(this.data.unlockedTowers)) this.data.unlockedTowers = this.legacyUnlocks();
+      if (!Array.isArray(this.data.seenFoes)) this.data.seenFoes = [];
+      if (!this.data.daily || typeof this.data.daily !== "object") {
+        this.data.daily = { streak: 0, last: "", bestRound: 0, bestLives: 0, today: "", todayRound: 0, todayWon: false };
+      }
     },
 
     save() {
@@ -123,6 +127,35 @@
     skin() {
       this.ensure();
       return this.data.skin || "field";
+    },
+
+    recordDaily(dateStr, round, lives, won) {
+      this.ensure();
+      const d = this.data.daily;
+      const same = d.today === dateStr;
+      const prevRound = same ? d.todayRound || 0 : 0;
+      const nextRound = Math.max(prevRound, round || 0);
+      d.today = dateStr;
+      d.todayRound = nextRound;
+      if (!same || (round || 0) >= prevRound) d.todayLives = lives || 0;
+      d.todayWon = (same && !!d.todayWon) || !!won;
+      if (nextRound > (d.bestRound || 0) || (nextRound === (d.bestRound || 0) && (d.todayLives || 0) > (d.bestLives || 0))) {
+        d.bestRound = nextRound;
+        d.bestLives = d.todayLives || 0;
+      }
+      let fresh = false;
+      let xp = 0;
+      if (won && d.last !== dateStr) {
+        const y = new Date();
+        y.setDate(y.getDate() - 1);
+        const ys = y.getFullYear() + "-" + String(y.getMonth() + 1).padStart(2, "0") + "-" + String(y.getDate()).padStart(2, "0");
+        d.streak = d.last === ys ? (d.streak || 0) + 1 : 1;
+        d.last = dateStr;
+        fresh = true;
+        xp = 24 + Math.min(8, d.streak) * 4;
+      }
+      this.save();
+      return { fresh: fresh, xp: xp, streak: d.streak || 0 };
     },
 
     wonAny(mapId) {

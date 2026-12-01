@@ -194,8 +194,26 @@
     }
   }
 
+  function noteFoe(type) {
+    const def = B.enemies[type];
+    if (!def || !def.intro) return;
+    const save = root.BOTGSave;
+    if (save) {
+      if (!Array.isArray(save.data.seenFoes)) save.data.seenFoes = [];
+      if (save.data.seenFoes.indexOf(type) >= 0) return;
+      save.data.seenFoes.push(type);
+      save.save();
+    } else if (state.seenFoes && state.seenFoes[type]) {
+      return;
+    }
+    if (!state.seenFoes) state.seenFoes = {};
+    state.seenFoes[type] = true;
+    showBanner("First look", def.intro[0], def.intro[1], "intro");
+    announce(def.intro[0] + ". " + def.intro[1]);
+  }
+
   function showBanner(kicker, title, sub, kind) {
-    state.banner = { kicker, title, sub, t: 0, life: kind === "boss" ? 3.4 : 2.8, kind: kind || "info" };
+    state.banner = { kicker, title, sub, t: 0, life: kind === "boss" ? 3.4 : kind === "intro" ? 4.4 : 2.8, kind: kind || "info" };
   }
 
   function invested(tower) {
@@ -256,6 +274,11 @@
 
   function towerOpen(type) {
     if (unlockAll()) return true;
+    if (state.daily && state.daily.mod) {
+      const mod = state.daily.mod;
+      if (mod.ban && mod.ban.indexOf(type) >= 0) return false;
+      if (mod.towers && mod.towers.indexOf(type) < 0) return false;
+    }
     if (state.challenge === "snipers") return type === "longshot";
     const byRank = B.towerUnlocked ? B.towerUnlocked(type, playerXp()) : true;
     if (byRank && root.BOTGSave) root.BOTGSave.rememberTower(type);
@@ -264,6 +287,12 @@
   }
 
   function lockReason(type) {
+    if (state.daily && state.daily.mod) {
+      const mod = state.daily.mod;
+      if ((mod.ban && mod.ban.indexOf(type) >= 0) || (mod.towers && mod.towers.indexOf(type) < 0)) {
+        return mod.name + ".";
+      }
+    }
     if (state.challenge === "snipers" && type !== "longshot") return "Snipers only.";
     const ranks = B.ranks || [];
     for (let i = 0; i < ranks.length; i++) {
@@ -427,7 +456,7 @@
     const need = cur >= 3 ? 2 : 1;
     const used = B.chevronsUsed(tower.type, tower.ranks);
     if (used + need > (B.chevronCap || 6)) {
-      toast("Chevron cap is 6.");
+      toast("6 chevrons. A finished branch costs 5, so another stays shallow.");
       audio.play("deny");
       return;
     }
@@ -512,6 +541,9 @@
     if (bump > 1) groups.push({ type: "scout", count: 4 + Math.floor(bump / 2), interval: 0.4 });
     if (bump > 3) groups.push({ type: "heavy", count: 2 + Math.floor(bump / 3), interval: 0.85 });
     if (bump > 5) groups.push({ type: "gnat", count: 2, interval: 0.8 });
+    if (bump > 4 && bump % 3 === 0) groups.push({ type: "sniper", count: 1, interval: 1.2 });
+    if (bump > 6 && bump % 3 === 1) groups.push({ type: "sapper", count: 1, interval: 1.2 });
+    if (bump > 8 && bump % 3 === 2) groups.push({ type: "smoke", count: 1, interval: 1.4 });
     if (round % 10 === 0) groups.push({ type: round % 20 === 0 ? "ram" : "vex", count: 1, interval: 0.4 });
     return {
       name: "Freeplay " + round,
@@ -568,7 +600,8 @@
     const relief = state.difficulty === "hard" && B.map && B.map.hardRelief ? B.map.hardRelief : null;
     const pace = marchPressure();
     const mul = (state.challenge === "double" ? 2 : 1) * (relief && relief.hp ? relief.hp : 1) * pace.hp;
-    const speedMul = (relief && relief.speed ? relief.speed : 1) * pace.speed;
+    const dailySpeed = state.daily && state.daily.mod && state.daily.mod.speed ? state.daily.mod.speed : 1;
+    const speedMul = (relief && relief.speed ? relief.speed : 1) * pace.speed * dailySpeed;
     const baseHp = opt && typeof opt.hp === "number" ? opt.hp : def.hp;
     const hp = Math.max(1, Math.round(baseHp * mul));
     const enemy = {
@@ -601,9 +634,12 @@
       callCd: def.callEvery || 0,
       dropsLeft: def.drops || 0,
       dropCd: def.dropEvery || 0,
-      supCd: 1.2,
+      supCd: def.sniper ? 2.6 : 1.2,
+      smokeCd: def.smoke ? 2.2 : 0,
+      cloak: 0,
     };
     state.enemies.push(enemy);
+    noteFoe(type);
     if (dropping) floater(p.x, p.y - 70, "DROP", "#ffd0d8", 0.8);
     if (def.ironjaw) {
       showBanner("Scowl Corps", "Ironjaw", "The mega-tank. Cannons and mortars. His blast stuns nearby guns.", "boss");
@@ -789,11 +825,12 @@
 
   function enemySeen(enemy) {
     const def = B.enemies[enemy.type];
-    if (!def || (!def.stealth && !def.camo)) return true;
+    const cloaked = (enemy.cloak || 0) > 0;
+    if (!def || (!def.stealth && !def.camo && !cloaked)) return true;
     for (const tower of state.towers) {
       const stats = B.statsFor(tower.type, tower.ranks);
       const recon = !!(stats.detect || stats.detectAura);
-      const eyes = def.camo ? recon : recon || tower.type === "longshot";
+      const eyes = def.camo || cloaked ? recon : recon || tower.type === "longshot";
       if (!eyes) continue;
       const reach = stats.range || 160;
       if (Math.hypot(tower.x - enemy.x, tower.y - enemy.y) <= reach) return true;
@@ -1311,6 +1348,48 @@
           spawnEnemy("stick", { drop: frac, lane: enemy.lane });
         }
       }
+      if (enemy.cloak > 0) enemy.cloak = Math.max(0, enemy.cloak - dt);
+      if (edef.sniper && !enemy.dead) {
+        enemy.supCd -= dt;
+        if (enemy.supCd <= 0) {
+          enemy.supCd = 4.6;
+          let best = null;
+          let bestD = 128;
+          for (const tower of state.towers) {
+            const d = Math.hypot(tower.x - enemy.x, tower.y - enemy.y);
+            if (d < bestD) {
+              bestD = d;
+              best = tower;
+            }
+          }
+          if (best) {
+            best.suppress = 1.45;
+            floater(best.x, best.y - 30, "PINNED", "#ffd0d0", 0.7);
+            state.effects.push({
+              kind: "tracer",
+              x1: enemy.x,
+              y1: enemy.y - 16,
+              x2: best.x,
+              y2: best.y - 16,
+              t: 0,
+              life: 0.18,
+            });
+          }
+        }
+      }
+      if (edef.smoke && !enemy.dead) {
+        enemy.smokeCd -= dt;
+        if (enemy.smokeCd <= 0) {
+          enemy.smokeCd = 4.8;
+          for (const other of state.enemies) {
+            if (other.dead || other === enemy) continue;
+            const od = B.enemies[other.type];
+            if (!od || od.boss || od.air) continue;
+            if (Math.hypot(other.x - enemy.x, other.y - enemy.y) < 50) other.cloak = Math.max(other.cloak || 0, 2.2);
+          }
+          state.effects.push({ kind: "smoke", x: enemy.x, y: enemy.y - 10, t: 0, life: 2.2, r: 36 });
+        }
+      }
       if (edef.suppress && !enemy.revealed && !enemy.dead) {
         enemy.supCd -= dt;
         if (enemy.supCd <= 0) {
@@ -1341,6 +1420,24 @@
             if (other.dead || other === enemy) continue;
             if (Math.hypot(other.x - enemy.x, other.y - enemy.y) < 46) {
               other.hp = Math.min(other.maxHp, other.hp + 7 * dt);
+            }
+          }
+        }
+      }
+      if (edef.sapper) {
+        let jammed = false;
+        for (const tower of state.towers) {
+          const st = B.statsFor(tower.type, tower.ranks);
+          if (st.healBlock && Math.hypot(tower.x - enemy.x, tower.y - enemy.y) <= st.range) jammed = true;
+        }
+        if (!jammed) {
+          for (const other of state.enemies) {
+            if (other.dead || other === enemy) continue;
+            const od = B.enemies[other.type];
+            const armored = od && (od.vehicle || od.plates || od.smallArms || (od.armor || 0) >= 0.45);
+            if (!armored) continue;
+            if (Math.hypot(other.x - enemy.x, other.y - enemy.y) < 46) {
+              other.hp = Math.min(other.maxHp, other.hp + 3.2 * dt);
             }
           }
         }
@@ -1435,16 +1532,28 @@
     state.shake = Math.max(0, state.shake - dt * 16);
   }
 
+  function todayKey() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
   function stampResult(won) {
-    remember(won);
+    let dailyReward = null;
+    if (state.daily && root.BOTGSave && root.BOTGSave.recordDaily) {
+      const round = won ? B.waves.length : Math.max(0, state.rewarded);
+      dailyReward = root.BOTGSave.recordDaily(state.daily.date, round, state.lives, !!won);
+      if (dailyReward.fresh && dailyReward.xp) root.BOTGSave.addXp(dailyReward.xp);
+    } else {
+      remember(won);
+    }
     const stars = root.BOTGSave ? root.BOTGSave.stars(state.mapId) : (won ? 1 : 0);
     const diff = state.difficulty || "medium";
-    let medals = won ? ((B.medalPay && B.medalPay[diff]) || 20) : 0;
-    if (won && state.challenge === "snipers") medals += 12;
-    if (won && state.challenge === "double") medals += 12;
-    if (won && state.challenge === "noleak" && !(state.leaked > 0)) medals += 18;
-    const xpGain = won ? 40 : 0;
-    if (root.BOTGSave) {
+    let medals = state.daily ? 0 : (won ? ((B.medalPay && B.medalPay[diff]) || 20) : 0);
+    if (!state.daily && won && state.challenge === "snipers") medals += 12;
+    if (!state.daily && won && state.challenge === "double") medals += 12;
+    if (!state.daily && won && state.challenge === "noleak" && !(state.leaked > 0)) medals += 18;
+    const xpGain = state.daily ? 0 : (won ? 40 : 0);
+    if (root.BOTGSave && !state.daily) {
       if (medals) root.BOTGSave.award(medals);
       if (xpGain) root.BOTGSave.addXp(xpGain);
       if (won) root.BOTGSave.markChallenge(state.mapId, state.challenge);
@@ -1470,6 +1579,8 @@
       xp: xpGain,
       rank: B.rankFor ? B.rankFor(playerXp()).name : "",
       purse: root.BOTGSave ? root.BOTGSave.data.medals : medals,
+      daily: state.daily || null,
+      dailyReward: dailyReward,
     };
   }
 
@@ -1784,15 +1895,20 @@
     audio.play("ui");
   }
 
-  function startGame(mapId) {
+  function startDaily() {
+    const spec = B.dailyFor(todayKey());
+    startGame(spec.map, spec);
+  }
+
+  function startGame(mapId, dailySpec) {
     const id = mapId || state.mapId || "maple";
-    if (!mapOpen(id)) {
+    if (!dailySpec && !mapOpen(id)) {
       const need = B.maps[id] && B.maps[id].requires && B.maps[B.maps[id].requires];
       state.toast = { text: need ? "Beat " + need.name + " first." : "That map is locked.", t: 0, life: 1.8 };
       audio.play("deny");
       return;
     }
-    const diffId = (root.BOTGSave && root.BOTGSave.data.difficulty) || state.difficulty || "medium";
+    const diffId = dailySpec ? dailySpec.diff : ((root.BOTGSave && root.BOTGSave.data.difficulty) || state.difficulty || "medium");
     const diff = B.difficulties[diffId] || B.difficulties.medium;
     const map = B.setMap(id);
     const debug = state.debug;
@@ -1803,8 +1919,12 @@
     B.costMul = diff.cost;
     state.cash = diff.cash;
     state.lives = diff.lives;
-    state.challenge = (root.BOTGSave && root.BOTGSave.challenge()) || "normal";
+    state.challenge = dailySpec ? "normal" : ((root.BOTGSave && root.BOTGSave.challenge()) || "normal");
     state.freeplay = false;
+    state.daily = dailySpec || null;
+    if (dailySpec && dailySpec.mod && dailySpec.mod.cashMul) {
+      state.cash = Math.max(40, Math.round(state.cash * dailySpec.mod.cashMul));
+    }
     const perk = currentPerk();
     if (perk && perk.cash) state.cash += perk.cash;
     if (perk && perk.lives) state.lives += perk.lives;
@@ -1818,8 +1938,13 @@
     state.screen = "play";
     audio.ensure();
     audio.play("wave");
-    state.coach = tutorialPending();
-    announce(map.name + ", " + diff.name + ". Plant a Trooper on the glowing mark, then start round 1.");
+    state.coach = dailySpec ? false : tutorialPending();
+    if (dailySpec) {
+      showBanner("Today's orders", (B.maps[id] && B.maps[id].name) || "The lane", diff.name + " · " + dailySpec.mod.name + ". " + dailySpec.mod.blurb, "intro");
+    }
+    announce(dailySpec
+      ? "Today's orders. " + diff.name + ". " + dailySpec.mod.blurb
+      : map.name + ", " + diff.name + ". Plant a Trooper on the glowing mark, then start round 1.");
     resize();
   }
 
@@ -1908,6 +2033,7 @@
     sell,
     pick,
     startGame,
+    startDaily,
     openMaps,
     mapOpen,
     towerOpen,
