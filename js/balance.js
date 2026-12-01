@@ -10,6 +10,10 @@
       startingLives: 30,
       sellRefund: 0.7,
       earlyWaveBonus: 30,
+      // One scale for the whole purse. 63 × the Mauler's $480 base is $30,240,
+      // the $30,000 endgame anchor. Income uses the same multiple after the
+      // old rounding, so a buy that was affordable still is.
+      cashScale: 63,
       speeds: [1, 2, 0],
     },
 
@@ -1307,8 +1311,32 @@
     return perk;
   };
 
+  B.dollars = function dollars(n) {
+    return Math.round(Number(n) || 0) * (B.meta.cashScale || 1);
+  };
+
+  B.moneyText = function moneyText(n, compact) {
+    n = Math.round(Number(n) || 0);
+    const sign = n < 0 ? "-" : "";
+    const v = Math.abs(n);
+    function trim1(x) {
+      return (Math.round(x * 10) / 10).toFixed(1).replace(/\.0$/, "");
+    }
+    if (v >= 1000000 && (compact || v >= 1000000)) {
+      const m = v / 1000000;
+      const s = m >= 10 ? String(Math.round(m)) : trim1(m);
+      return sign + "$" + s + "m";
+    }
+    if (compact ? v >= 1000 : v >= 100000) {
+      const k = v / 1000;
+      const s = k >= 100 ? String(Math.round(k)) : trim1(k);
+      return sign + "$" + s + "k";
+    }
+    return sign + "$" + String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  };
+
   B.pay = function pay(n) {
-    return Math.max(5, Math.round(Number(n) * (B.costMul || 1)));
+    return B.dollars(Math.max(5, Math.round(Number(n) * (B.costMul || 1))));
   };
 
   // Same orders for every phone whose local date matches. No server.
