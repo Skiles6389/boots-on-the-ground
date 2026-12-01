@@ -1502,6 +1502,55 @@
     ctx.restore();
   }
 
+  function bossRig(ctx, e, time, opt) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(e.angle);
+    const sc = opt.scale || 1;
+    ctx.scale(sc, sc);
+    shadow(ctx, 0, 12, opt.w || 36, 12);
+    fillRound(ctx, -(opt.w || 36), -14, (opt.w || 36) * 2, 10, 4, "#2a2420");
+    fillRound(ctx, -(opt.w || 36), 6, (opt.w || 36) * 2, 10, 4, "#2a2420");
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.4;
+    strokeRound(ctx, -(opt.w || 36), -14, (opt.w || 36) * 2, 10, 4);
+    strokeRound(ctx, -(opt.w || 36), 6, (opt.w || 36) * 2, 10, 4);
+    fillRound(ctx, -(opt.body || 28), -12, (opt.body || 28) * 2, 24, 6, "#6e7270");
+    ctx.lineWidth = 3;
+    strokeRound(ctx, -(opt.body || 28), -12, (opt.body || 28) * 2, 24, 6);
+    ctx.fillStyle = "#b4232c";
+    ctx.fillRect(-(opt.body || 28) + 4, -2, (opt.body || 28) * 2 - 8, 4);
+    if (opt.cab) {
+      fillRound(ctx, -8, -18, 22, 14, 3, e.cab ? "#4a4e48" : "#c6a25c");
+      ctx.lineWidth = 2;
+      strokeRound(ctx, -8, -18, 22, 14, 3);
+    }
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = opt.gun || 5;
+    ctx.beginPath();
+    ctx.moveTo(opt.body ? opt.body - 6 : 16, -2);
+    ctx.lineTo((opt.barrel || 28), -2);
+    ctx.stroke();
+    if (opt.plates && e.plates > 0) {
+      ctx.strokeStyle = "#d5dde4";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-(opt.body || 28) - 2, -14, 4, 28);
+    }
+    ctx.restore();
+  }
+
+  function drawWarden(ctx, e, time) {
+    bossRig(ctx, e, time, { scale: 0.85, w: 30, body: 24, cab: true, barrel: 22, gun: 4 });
+  }
+
+  function drawSiege(ctx, e, time) {
+    bossRig(ctx, e, time, { scale: 1, w: 38, body: 30, barrel: 40, gun: 7, plates: true });
+  }
+
+  function drawIronclad(ctx, e, time) {
+    bossRig(ctx, e, time, { scale: 1.25, w: 46, body: 38, barrel: 34, gun: 8, plates: e.phase < 1 });
+  }
+
   function drawTank(ctx, e, time) {
     ctx.save();
     ctx.translate(e.x, e.y);
@@ -2693,7 +2742,7 @@
       ctx.textBaseline = "middle";
       label(ctx, "BOOTS ON", L.vw / 2, 86, 40, "#ffe56a", "#2a3420", 8);
       label(ctx, "THE GROUND", L.vw / 2, 132, 36, "#ffe56a", "#2a3420", 8);
-      label(ctx, "Thirty rounds. Seven maps.", L.vw / 2, 168, 16, "#ffffff", INK, 3);
+      label(ctx, "Thirty rounds. Nine maps.", L.vw / 2, 168, 16, "#ffffff", INK, 3);
       const feet = Math.min(L.vh * 0.46, 420);
       drawSoldier(ctx, L.vw * 0.28, feet, { team: "player", role: "trooper", aim: 0.35, phase: state.time * 2, scale: 1.7 });
       drawSoldier(ctx, L.vw * 0.74, feet, { team: "enemy", role: "grunt", aim: Math.PI - 0.35, phase: state.time * 2 + 1, scale: 1.65 });
@@ -2744,7 +2793,7 @@
       ctx.textBaseline = "middle";
       label(ctx, "BOOTS ON", 28, 78, 36, "#ffe56a", "#2a3420", 7);
       label(ctx, "THE GROUND", 28, 118, 32, "#ffe56a", "#2a3420", 7);
-      label(ctx, "Thirty rounds. Seven maps.", 28, 156, 16, "#ffffff", INK, 3);
+      label(ctx, "Thirty rounds. Nine maps.", 28, 156, 16, "#ffffff", INK, 3);
       drawSoldier(ctx, L.vw * 0.42, L.vh * 0.62, { team: "player", role: "gatling", aim: 0.45, phase: state.time * 2, scale: 1.35 });
       drawSoldier(ctx, L.vw * 0.58, L.vh * 0.66, { team: "enemy", role: "heavy", aim: Math.PI, phase: state.time * 2, scale: 1.3 });
       uiButton(ctx, state, {
@@ -2983,6 +3032,7 @@
       const locked = !isOpen(map.id);
       const stars = Save ? Save.stars(map.id) : 0;
       const best = Save ? Save.best(map.id, diffId) : 0;
+      const endless = Save && Save.data.maps[map.id] && Save.data.maps[map.id].endless;
       const tight = h < 210;
       fillRound(ctx, x, y + 4, w, h, 16, "rgba(0,0,0,0.18)");
       fillRound(ctx, x, y, w, h, 16, locked ? "#efe8dc" : "#fff6df");
@@ -3000,13 +3050,20 @@
         ctx.fillText(map.tier, x + 48, y + (tight ? 14 : 18));
       }
       drawStars(ctx, x + w / 2 - 26, y + (tight ? 30 : 38), stars);
+      if (endless) {
+        fillRound(ctx, x + w - 42, y + 8, 28, 16, 8, "#ffe08a");
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = INK;
+        strokeRound(ctx, x + w - 42, y + 8, 28, 16, 8);
+        label(ctx, "50", x + w - 28, y + 16, 11, INK, null, 0);
+      }
       font(ctx, 12);
       ctx.fillStyle = "#5c4630";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const need = map.requires && B.maps[map.requires];
+      const lockText = root.BOTG && root.BOTG.mapLock ? root.BOTG.mapLock(map.id) : "";
       const note = locked
-        ? (need ? "Beat " + need.name : "Locked")
+        ? (lockText || "Locked")
         : (best ? "Best round " + best : "No run yet");
       ctx.fillText(note, x + w / 2, y + (tight ? 44 : 54));
       const miniY = tight ? 52 : 66;
@@ -3044,13 +3101,28 @@
     ctx.restore();
     const purse = Save ? Save.data.medals || 0 : 0;
     uiButton(ctx, state, {
-      id: "armory",
+      id: "record",
       x: 10,
       y: armoryY,
-      w: L.vw - 20,
+      w: (L.vw - 28) / 2,
       h: armoryH,
-      label: "Armory · " + purse + (purse === 1 ? " medal" : " medals"),
-      labelSize: 16,
+      label: "Record",
+      labelSize: 15,
+      fillTop: "#fff6df",
+      fillBot: "#e7d7b0",
+      lip: "#8a6840",
+      ink: INK,
+      stroke: false,
+      action: () => root.BOTG.openRecord(),
+    });
+    uiButton(ctx, state, {
+      id: "armory",
+      x: 18 + (L.vw - 28) / 2,
+      y: armoryY,
+      w: (L.vw - 28) / 2,
+      h: armoryH,
+      label: "Armory · " + purse,
+      labelSize: 15,
       fillTop: "#ffe08a",
       fillBot: "#f0b429",
       lip: "#a86a08",
@@ -3085,7 +3157,8 @@
     const y = L.mapBox.y + 8;
     const pct = Math.max(0, boss.hp / boss.maxHp);
     const plated = def.plates && boss.plates > 0;
-    const h = plated ? 40 : 28;
+    const phased = !!(def.cab || def.siege || def.ironclad);
+    const h = (plated ? 40 : 28) + (phased ? 12 : 0);
     fillRound(ctx, x, y, w, h, 10, "#2a1428");
     ctx.lineWidth = 3;
     ctx.strokeStyle = INK;
@@ -3098,6 +3171,19 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     label(ctx, def.name.toUpperCase(), x + w / 2, y + 9, 12, "#ffe56a", INK, 3);
+    let phase = "";
+    if (boss.cab) phase = "Armored cab";
+    else if (def.cab) phase = "Engine bare";
+    else if (def.siege && boss.plates > 0) phase = "Gun up";
+    else if (def.siege) phase = "Gun cracked";
+    else if (def.ironclad && boss.phase >= 2) phase = "Core";
+    else if (def.ironclad && boss.phase >= 1) phase = "Gates open";
+    else if (def.ironclad) phase = "Shell";
+    if (phase) {
+      font(ctx, 10);
+      ctx.fillStyle = "#ffe9c4";
+      ctx.fillText(phase, x + w / 2, y + h - 8);
+    }
   }
 
   function drawPause(ctx, state, L) {
@@ -3281,7 +3367,7 @@
         y: y + retryTop + retryH + 8,
         w: btnW,
         h: freeH,
-        label: "Freeplay",
+        label: "Keep fighting",
         labelSize: 16,
         fillTop: "#ffe08a",
         fillBot: "#f0b429",
@@ -3316,6 +3402,66 @@
       ink: INK,
       stroke: false,
       action: () => root.BOTG.openMaps(),
+    });
+  }
+
+  function drawRecord(ctx, state, L) {
+    const g = ctx.createLinearGradient(0, 0, 0, L.vh);
+    g.addColorStop(0, "#a8b0a4");
+    g.addColorStop(0.4, "#d8d2c0");
+    g.addColorStop(1, "#4a5a38");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, L.vw, L.vh);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    label(ctx, "SERVICE RECORD", L.vw / 2, 28, 22, "#ffe56a", "#2a3420", 4);
+    const list = B.achievements || [];
+    const Save = root.BOTGSave;
+    const got = Save && Save.data.achievements ? Save.data.achievements : {};
+    const top = 52;
+    const rowH = 58;
+    const gap = 6;
+    const total = list.length * (rowH + gap);
+    const viewH = L.vh - top - 62;
+    const maxScroll = Math.max(0, total - viewH);
+    state.recordScroll = Math.max(0, Math.min(maxScroll, state.recordScroll || 0));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, L.vw, viewH);
+    ctx.clip();
+    list.forEach(function (a, i) {
+      const y = top + i * (rowH + gap) - state.recordScroll;
+      if (y + rowH < top || y > top + viewH) return;
+      const on = !!got[a.id];
+      fillRound(ctx, 12, y, L.vw - 24, rowH, 12, on ? "#fff6df" : "#e7e2d8");
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = INK;
+      strokeRound(ctx, 12, y, L.vw - 24, rowH, 12);
+      ctx.textAlign = "left";
+      label(ctx, a.name, 24, y + 18, 15, on ? INK : "#6a645c", null, 0);
+      font(ctx, 12);
+      ctx.fillStyle = "#5c4630";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      drawWrapped(ctx, a.blurb, 24, y + 30, L.vw - 110, 14, 2);
+      ctx.textAlign = "right";
+      label(ctx, on ? "+" + a.xp + " xp" : "locked", L.vw - 24, y + 18, 12, on ? "#3d5a28" : "#8a6840", null, 0);
+    });
+    ctx.restore();
+    uiButton(ctx, state, {
+      id: "record-back",
+      x: 12,
+      y: L.vh - 52,
+      w: L.vw - 24,
+      h: 42,
+      label: "Back",
+      labelSize: 16,
+      fillTop: "#fff8e4",
+      fillBot: "#f0ddb0",
+      lip: "#8a6840",
+      ink: INK,
+      stroke: false,
+      action: () => root.BOTG.leaveRecord(),
     });
   }
 
@@ -3611,6 +3757,9 @@
           if (!dying && (e.type === "scout" || e.type === "dash" || e.type === "moto" || e.type === "outrider" || e.type === "jeep" || e.type === "halftrack")) drawDust(ctx, e, state.time);
           if (!dying && e.falling > 0) drawChute(ctx, e);
           if (e.type === "jeep" || e.type === "halftrack") drawJeep(ctx, e);
+          else if (e.type === "warden") drawWarden(ctx, e, state.time);
+          else if (e.type === "siege") drawSiege(ctx, e, state.time);
+          else if (e.type === "ironclad") drawIronclad(ctx, e, state.time);
           else if (e.type === "tank" || e.type === "ironjaw") drawTank(ctx, e, state.time);
           else if (e.type === "ram") drawRam(ctx, e, state.time);
           else if (e.type === "blimp") drawBlimp(ctx, e, state.time);
@@ -3828,7 +3977,8 @@
     try { ctx.imageSmoothingQuality = "high"; } catch (err) { /* ignore */ }
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    const ground = state.screen === "play" && B.map.theme === "desert" ? "#e2b15a" : state.screen === "play" && B.map.theme === "snow" ? "#d5e6f4" : GRASS;
+    const theme = state.screen === "play" && B.map ? B.map.theme : "";
+    const ground = theme === "desert" ? "#e2b15a" : theme === "snow" || theme === "peak" ? "#d5e6f4" : theme === "river" ? "#9eb8a4" : GRASS;
     ctx.fillStyle = ground;
     ctx.fillRect(-30, -30, L.vw + 60, L.vh + 60);
 
@@ -3841,6 +3991,9 @@
       drawBuild(ctx, state, L);
     } else if (state.screen === "armory") {
       drawArmory(ctx, state, L);
+      drawBuild(ctx, state, L);
+    } else if (state.screen === "record") {
+      drawRecord(ctx, state, L);
       drawBuild(ctx, state, L);
     } else {
       drawMargin(ctx, L);

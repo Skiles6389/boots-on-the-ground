@@ -2,7 +2,7 @@
 // Maps are 800×1140 paintings drawn into the 400×570 world.
 // Sprites are 3× cut-outs drawn at the manifest's logical size and anchor.
 (function (root) {
-  const VERSION = "2026-11-25a";
+  const VERSION = "2026-12-01d";
   const SHOW = 1.18;
   const SPRITES = {
     trooper: { w: 31.0, h: 42.0, ax: 0.382, ay: 0.944 },
@@ -73,7 +73,7 @@
   }
 
   const jobs = [];
-  ["maple", "cactus", "frost", "atoll", "ridge", "quarter", "basin"].forEach(function (id) { jobs.push(loadInto(maps, "maps", id)); });
+  ["maple", "cactus", "frost", "atoll", "ridge", "quarter", "basin", "pass", "ford"].forEach(function (id) { jobs.push(loadInto(maps, "maps", id)); });
   Object.keys(SPRITES).forEach(function (id) { jobs.push(loadInto(frames, "sprites", id)); });
   Promise.all(jobs).then(function () {
     try { bakeSprites(); } catch (err) { /* keep the raw plates */ }
