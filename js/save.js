@@ -41,6 +41,7 @@
       if (!this.data.challenges) this.data.challenges = {};
       if (!Array.isArray(this.data.unlockedTowers)) this.data.unlockedTowers = this.legacyUnlocks();
       if (!Array.isArray(this.data.seenFoes)) this.data.seenFoes = [];
+      if (!this.data.achievements || typeof this.data.achievements !== "object") this.data.achievements = {};
       if (!this.data.daily || typeof this.data.daily !== "object") {
         this.data.daily = { streak: 0, last: "", bestRound: 0, bestLives: 0, today: "", todayRound: 0, todayWon: false };
       }
@@ -68,6 +69,23 @@
       m.best[d] = Math.max(m.best[d] || 0, round || 0);
       if (won) m.wins[d] = true;
       this.save();
+    },
+
+    noteRound(mapId, diff, round) {
+      const d = DIFFS.indexOf(diff) >= 0 ? diff : "medium";
+      const m = this.map(mapId || "maple");
+      m.best[d] = Math.max(m.best[d] || 0, round || 0);
+      if ((round || 0) >= 50) m.endless = true;
+      this.save();
+    },
+
+    grantAchievement(id, xp) {
+      this.ensure();
+      if (this.data.achievements[id]) return 0;
+      this.data.achievements[id] = true;
+      if (xp) this.addXp(xp);
+      else this.save();
+      return xp || 0;
     },
 
     stars(mapId) {

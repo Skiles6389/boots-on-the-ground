@@ -244,8 +244,23 @@
   function mapOpen(id) {
     if (unlockAll()) return true;
     const map = B.maps[id] || B.maps.maple;
+    if (map.rankGate) {
+      const rank = (B.ranks || []).filter(function (r) { return r.id === map.rankGate; })[0];
+      if (rank && playerXp() < rank.xp) return false;
+    }
     if (!map.requires) return true;
     return !!(root.BOTGSave && root.BOTGSave.wonAny(map.requires));
+  }
+
+  function mapLock(id) {
+    const map = B.maps[id] || B.maps.maple;
+    if (mapOpen(id)) return "";
+    if (map.rankGate) {
+      const rank = (B.ranks || []).filter(function (r) { return r.id === map.rankGate; })[0];
+      if (rank && playerXp() < rank.xp) return "Reach " + rank.name + ".";
+    }
+    const need = map.requires && B.maps[map.requires];
+    return need ? "Beat " + need.name + "." : "Locked.";
   }
 
   function remember(won) {
@@ -262,7 +277,7 @@
   function blockReason(kind) {
     const name = kind || "";
     if (name.indexOf("horizon") === 0) return "That's the horizon.";
-    if (name.indexOf("pond") >= 0) return "That's the ice.";
+    if (name.indexOf("pond") >= 0 || name === "water") return "The river is closed.";
     if (name.indexOf("fence") >= 0) return "The fence is in the way.";
     if (name.indexOf("pine") >= 0 || name.indexOf("hedgerow") >= 0) return "The brush is in the way.";
     return "That's in the way.";
@@ -410,6 +425,8 @@
       spent: paid,
     });
     state.placedCount += 1;
+    if (!state.usedTypes) state.usedTypes = {};
+    state.usedTypes[type] = (state.usedTypes[type] || 0) + 1;
     state.ghost = null;
     state.suppressGhost = true;
     spawnPoof(x, y + 2, 0.55, false);
@@ -526,6 +543,14 @@
   function marchPressure() {
     const round = state.started || 1;
     if (round <= 6) return { hp: 1, speed: 1 };
+    if (round > 30) {
+      const e = Math.min(0.65, (round - 30) * 0.02);
+      const t = 1;
+      const diff = state.difficulty || "medium";
+      const hpCap = diff === "easy" ? 1.2 : diff === "hard" ? 1.04 : 1.15;
+      const spdCap = diff === "easy" ? 1.05 : diff === "hard" ? 1.02 : 1.05;
+      return { hp: hpCap * (1 + e), speed: spdCap * (1 + e * 0.35) };
+    }
     const t = Math.min(1, (round - 6) / 20);
     const diff = state.difficulty || "medium";
     const hpCap = diff === "easy" ? 1.2 : diff === "hard" ? 1.04 : 1.15;
@@ -544,10 +569,13 @@
     if (bump > 4 && bump % 3 === 0) groups.push({ type: "sniper", count: 1, interval: 1.2 });
     if (bump > 6 && bump % 3 === 1) groups.push({ type: "sapper", count: 1, interval: 1.2 });
     if (bump > 8 && bump % 3 === 2) groups.push({ type: "smoke", count: 1, interval: 1.4 });
-    if (round % 10 === 0) groups.push({ type: round % 20 === 0 ? "ram" : "vex", count: 1, interval: 0.4 });
+    if (round % 10 === 0) {
+      const bossType = round % 30 === 0 ? "ironclad" : round % 30 === 20 ? "siege" : "warden";
+      groups.push({ type: bossType, count: 1, interval: 0.4 });
+    }
     return {
-      name: "Freeplay " + round,
-      hint: "The Corps does not stop. Hold as long as you can.",
+      name: "Keep fighting " + round,
+      hint: "The Corps does not stop. A boss rolls every ten rounds.",
       reward: 36 + bump * 4,
       boss: round % 10 === 0,
       groups: groups,
@@ -631,6 +659,8 @@
       shieldHp: (def.shield ? def.shieldHp || 14 : 0) * mul,
       shieldMax: (def.shield ? def.shieldHp || 14 : 0) * mul,
       plates: (def.plates || 0) * mul,
+      cab: !!def.cab,
+      phase: 0,
       callsLeft: def.calls || 0,
       callCd: def.callEvery || 0,
       dropsLeft: def.drops || 0,
@@ -647,6 +677,21 @@
       audio.play("boss");
       state.shake = Math.max(state.shake, 7);
       announce("Ironjaw is on the lane.");
+    } else if (type === "warden") {
+      showBanner("Scowl Corps", "The Warden", "An armored command half-track. Rifles plink on the cab. Crack it, and the engine is bare.", "boss");
+      audio.play("boss");
+      state.shake = Math.max(state.shake, 5);
+      announce("The Warden is on the lane.");
+    } else if (type === "siege") {
+      showBanner("Scowl Corps", "Siege Tank", "It shells your guns while the plates hold. Explosives crack the gun. Then it is just a tank.", "boss");
+      audio.play("boss");
+      state.shake = Math.max(state.shake, 6);
+      announce("The Siege Tank is on the lane.");
+    } else if (type === "ironclad") {
+      showBanner("Scowl Corps", "The Ironclad", "A land fortress. Crack the shell. The gates open, and the core is softer.", "boss");
+      audio.play("boss");
+      state.shake = Math.max(state.shake, 7);
+      announce("The Ironclad is on the lane.");
     } else if (type === "vex") {
       showBanner("Scowl Corps", "Captain Vex", "His shield drinks rifle fire. Shells crack it. Then he calls a squad.", "boss");
       audio.play("boss");
@@ -690,7 +735,39 @@
     floater(enemy.x, enemy.y - 22, "+" + B.moneyText(bounty, true), "#ffe14a", 0.9, "coin");
     spawnSparks(enemy.x, enemy.y, "#ffe56a");
     audio.play(boss ? "bossPoof" : "down");
-    if (boss) state.shake = Math.max(state.shake, state.reducedMotion ? 0 : 8);
+    if (boss) {
+      state.shake = Math.max(state.shake, state.reducedMotion ? 0 : 8);
+      grantAchievement("boss-down");
+      if (enemy.type === "warden") grantAchievement("warden-down");
+      if (enemy.type === "siege") grantAchievement("siege-down");
+      if (enemy.type === "ironclad") grantAchievement("ironclad-down");
+    }
+  }
+
+  function grantAchievement(id) {
+    const spec = (B.achievements || []).filter(function (a) { return a.id === id; })[0];
+    if (!spec || !root.BOTGSave || !root.BOTGSave.grantAchievement) return 0;
+    const gained = root.BOTGSave.grantAchievement(id, spec.xp || 0);
+    if (gained) floater(200, 120, spec.name, "#ffe56a", 1.3);
+    return gained;
+  }
+
+  function checkWinAchievements() {
+    let xp = 0;
+    const used = state.usedTypes || {};
+    const types = Object.keys(used);
+    xp += grantAchievement("first-win");
+    if (state.difficulty === "hard") xp += grantAchievement("hard-win");
+    if (!(state.leaked > 0)) xp += grantAchievement("clean");
+    if (!used.gatling) xp += grantAchievement("no-gatling");
+    if (types.length && types.every(function (t) { return t === "trooper"; })) xp += grantAchievement("rifles");
+    if (state.mapId === "pass") xp += grantAchievement("pass-win");
+    if (state.mapId === "ford") xp += grantAchievement("ford-win");
+    const save = root.BOTGSave;
+    if (save && save.stars(state.mapId) >= 3) xp += grantAchievement("three-stars");
+    if (save && B.mapOrder && B.mapOrder.every(function (id) { return save.wonAny(id); })) xp += grantAchievement("all-maps");
+    if (save && save.data.daily && (save.data.daily.streak || 0) >= 3) xp += grantAchievement("streak");
+    return xp;
   }
 
   function leak(enemy) {
@@ -744,7 +821,7 @@
       }
       return;
     }
-    if (def && def.smallArms && (armorBite || 0) < 0.45 && !(from && (from.explosive || from.burn))) {
+    if (def && (def.smallArms || enemy.cab) && (armorBite || 0) < 0.45 && !(from && (from.explosive || from.burn))) {
       enemy.flash = 0.06;
       if (enemy.tinkCd <= 0) {
         floater(enemy.x, enemy.y - 16, "plink", "#d7e7ff", 0.28);
@@ -1444,6 +1521,41 @@
           }
         }
       }
+      if (edef.cab && enemy.cab && enemy.hp <= enemy.maxHp * 0.55) {
+        enemy.cab = false;
+        enemy.speed *= 1.25;
+        enemy.phase = 1;
+        floater(enemy.x, enemy.y - 28, "CAB CRACKS", "#ffe56a", 0.9);
+      }
+      if (edef.siege && enemy.plates > 0 && !enemy.dead) {
+        enemy.stunCd = (enemy.stunCd == null ? 4.2 : enemy.stunCd) - dt;
+        if (enemy.stunCd <= 0) {
+          enemy.stunCd = 5.4;
+          for (const tower of state.towers) {
+            if (Math.hypot(tower.x - enemy.x, tower.y - enemy.y) < 108) tower.cooldown += 0.75;
+          }
+          floater(enemy.x, enemy.y - 30, "SHELL", "#ffb4a0", 0.6);
+          audio.play("mortar");
+        }
+      }
+      if (edef.ironclad && !enemy.dead) {
+        const frac = enemy.hp / enemy.maxHp;
+        if (enemy.phase < 1 && frac <= 0.5) {
+          enemy.phase = 1;
+          enemy.armor = 0.12;
+          floater(enemy.x, enemy.y - 32, "GATES OPEN", "#ffe56a", 1);
+          for (let i = 0; i < 4; i++) spawnEnemy("grunt", { dist: Math.max(0, enemy.dist - 28 - i * 16), lane: enemy.lane });
+        }
+        if (enemy.phase < 2 && frac <= 0.25) {
+          enemy.phase = 2;
+          floater(enemy.x, enemy.y - 32, "CORE", "#ffb4a0", 1);
+          for (const tower of state.towers) {
+            if (Math.hypot(tower.x - enemy.x, tower.y - enemy.y) < 120) tower.cooldown += 1.05;
+          }
+          state.shake = Math.max(state.shake, 6);
+          audio.play("cannon");
+        }
+      }
       if (edef.ironjaw) {
         enemy.stunCd = (enemy.stunCd == null ? 3.2 : enemy.stunCd) - dt;
         if (enemy.stunCd <= 0) {
@@ -1481,6 +1593,10 @@
         purse += Math.round((cleared.reward || 0) * rewardMul);
         state.rewarded += 1;
         if (root.BOTGSave) root.BOTGSave.addXp(8);
+        if (state.freeplay && root.BOTGSave && root.BOTGSave.noteRound) {
+          root.BOTGSave.noteRound(state.mapId, state.difficulty, state.rewarded);
+        }
+        if (state.rewarded >= 50) grantAchievement("endless-50");
       }
       state.waveActive = false;
       if (purse) {
@@ -1584,6 +1700,7 @@
       purse: root.BOTGSave ? root.BOTGSave.data.medals : medals,
       daily: state.daily || null,
       dailyReward: dailyReward,
+      achieveXp: won ? checkWinAchievements() : 0,
     };
   }
 
@@ -1620,7 +1737,7 @@
     state.waveActive = false;
     state.launchLock = 0;
     state.shots = [];
-    showBanner("Freeplay", "Past round " + B.waves.length, "The Corps keeps coming. Send the next file.", "info");
+    showBanner("Keep fighting", "Past round " + B.waves.length, "The Corps does not stop. A boss rolls every ten rounds.", "info");
     audio.play("wave");
     resize();
   }
@@ -1800,10 +1917,11 @@
   canvas.addEventListener("pointermove", (e) => {
     const p = toGame(e);
     trackPointer(p, true);
-    if (state.screen === "maps" && down) {
+    if ((state.screen === "maps" || state.screen === "record") && down) {
       const dy = p.sy - (state._mapDragY == null ? down.sy : state._mapDragY);
       state._mapDragY = p.sy;
-      state.mapScroll = (state.mapScroll || 0) - dy;
+      if (state.screen === "record") state.recordScroll = (state.recordScroll || 0) - dy;
+      else state.mapScroll = (state.mapScroll || 0) - dy;
     }
     updateGhost();
   });
@@ -1827,6 +1945,11 @@
 
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("wheel", (e) => {
+    if (state.screen === "record") {
+      state.recordScroll = (state.recordScroll || 0) + e.deltaY;
+      e.preventDefault();
+      return;
+    }
     if (state.screen !== "maps") return;
     state.mapScroll = (state.mapScroll || 0) + e.deltaY;
     e.preventDefault();
@@ -1842,6 +1965,10 @@
     if (state.screen === "title" && (e.key === " " || e.key === "Enter")) {
       e.preventDefault();
       openMaps();
+      return;
+    }
+    if (state.screen === "record" && e.key === "Escape") {
+      leaveRecord();
       return;
     }
     if (state.screen === "armory" && e.key === "Escape") {
@@ -1964,6 +2091,19 @@
     resize();
   }
 
+  function openRecord() {
+    state.recordBack = state.screen === "title" ? "title" : "maps";
+    state.screen = "record";
+    state.recordScroll = 0;
+    announce("Service record.");
+    resize();
+  }
+
+  function leaveRecord() {
+    if (state.recordBack === "title") title();
+    else openMaps();
+  }
+
   function openArmory() {
     state.armoryBack = state.screen === "title" ? "title" : "maps";
     state.screen = "armory";
@@ -2040,10 +2180,13 @@
     startDaily,
     openMaps,
     mapOpen,
+    mapLock,
     towerOpen,
     setChallenge,
     continueFreeplay,
     openArmory,
+    openRecord,
+    leaveRecord,
     leaveArmory,
     buyKit,
     title,
