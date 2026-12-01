@@ -97,6 +97,7 @@
       laneCursor: 0,
       takedowns: 0,
       leaked: 0,
+      scoreboard: [],
       coach: false,
       suppressGhost: false,
       auto: false,
@@ -462,6 +463,13 @@
     if (!tower) return;
     const i = AIM.indexOf(tower.priority);
     tower.priority = AIM[(i + 1) % AIM.length];
+    const say = {
+      first: "Front of the file.",
+      last: "Whoever just walked in.",
+      tough: "The biggest threat.",
+      near: "The closest body.",
+    };
+    toast(say[tower.priority] || "Front of the file.");
     audio.play("ui");
   }
 
@@ -632,6 +640,12 @@
     enemy.hp = 0;
     state.cash += Math.max(1, Math.round(enemy.cash * ((B.difficulties[state.difficulty] || {}).cashDrop || 1)));
     state.takedowns = (state.takedowns || 0) + 1;
+    if (enemy.credit) {
+      const row = (state.scoreboard || []).find((r) => r.id === enemy.credit);
+      if (row) row.kills += 1;
+      const owner = state.towers.find((t) => t.id === enemy.credit);
+      if (owner) owner.kills = (owner.kills || 0) + 1;
+    }
     const boss = !!B.enemies[enemy.type].boss;
     const scale = boss ? 2.15 : enemy.type === "jeep" ? 1.35 : enemy.type === "heavy" ? 1.15 : 1;
     spawnPoof(enemy.x, enemy.y, scale, true);
@@ -720,6 +734,14 @@
     }
     const resist = enemy.armor * (1 - armorBite);
     const dealt = damage * (1 - resist);
+    if (from && from.owner && dealt > 0) {
+      enemy.credit = from.owner;
+      if (!state.scoreboard) state.scoreboard = [];
+      if (!state.scoreboard.some((r) => r.id === from.owner)) {
+        const owner = state.towers.find((t) => t.id === from.owner);
+        state.scoreboard.push({ id: from.owner, type: owner ? owner.type : "trooper", kills: 0 });
+      }
+    }
     enemy.hp -= dealt;
     enemy.flash = 0.18;
     if (from && from.quiet) {
@@ -804,11 +826,11 @@
     return best;
   }
 
-  function splashDamage(x, y, radius, damage, armorBite, ignoreId) {
+  function splashDamage(x, y, radius, damage, armorBite, ignoreId, owner) {
     for (const enemy of liveEnemies()) {
       if (ignoreId && enemy.id === ignoreId) continue;
       if (Math.hypot(enemy.x - x, enemy.y - y) <= radius + (enemy.radius || 0) * 0.35) {
-        deal(enemy, damage, armorBite, { x: x, y: y });
+        deal(enemy, damage, armorBite, { x: x, y: y, owner: owner });
       }
     }
     spawnPoof(x, y, 1.15, true);
@@ -860,7 +882,7 @@
     tower.shotsFired = (tower.shotsFired || 0) + 1;
     if (stats.ace && tower.shotsFired % 5 === 0) stats = Object.assign({}, stats, { damage: stats.damage * stats.ace });
     if (stats.grenadeEvery && tower.shotsFired % stats.grenadeEvery === 0) {
-      splashDamage(target.x, target.y, stats.splash || 28, stats.damage, stats.armorBite || 0);
+      splashDamage(target.x, target.y, stats.splash || 28, stats.damage, stats.armorBite || 0, null, tower.id);
     }
     if (stats.slowOnHit) target.hobble = Math.max(target.hobble || 0, 0.8);
     if (stats.knock) target.dist = Math.max(0, target.dist - stats.knock);
@@ -876,7 +898,7 @@
         const dy = enemy.y - tower.y;
         if (Math.hypot(dx, dy) > stats.range + (enemy.radius || 0) * 0.25) continue;
         if (enemy !== target && Math.abs(angDelta(tower.aim, Math.atan2(dy, dx))) > cone) continue;
-        ignite(enemy, stats, { x: tower.x, y: tower.y });
+        ignite(enemy, stats, { x: tower.x, y: tower.y, owner: tower.id });
         hit += 1;
       }
       if (hit) {
@@ -904,6 +926,7 @@
         armorBite: stats.armorBite,
         splash: stats.splash || 34,
         life: 1,
+        owner: tower.id,
       });
       audio.play("mortar");
       tower.cooldown = 1 / stats.rate;
@@ -928,14 +951,15 @@
         armorBite: stats.armorBite,
         splash: stats.splash || 24,
         life: 1,
+        owner: tower.id,
       });
       audio.play("flak");
       tower.cooldown = 1 / stats.rate;
       return;
     }
     if (stats.role === "tread") {
-      deal(target, stats.damage, stats.armorBite);
-      splashDamage(target.x, target.y, stats.splash || 22, Math.max(1, stats.damage * 0.35), stats.armorBite, target.id);
+      deal(target, stats.damage, stats.armorBite, { x: tower.x, y: tower.y, owner: tower.id });
+      splashDamage(target.x, target.y, stats.splash || 22, Math.max(1, stats.damage * 0.35), stats.armorBite, target.id, tower.id);
       state.effects.push({ kind: "tracer", x1: mx, y1: my, x2: target.x, y2: target.y, t: 0, life: 0.18 });
       audio.play("cannon");
       if (!state.reducedMotion) state.shake = Math.max(state.shake, 2.6);
@@ -943,7 +967,7 @@
       return;
     }
     if (stats.projectileSpeed <= 0) {
-      deal(target, stats.damage, stats.armorBite);
+      deal(target, stats.damage, stats.armorBite, { x: tower.x, y: tower.y, owner: tower.id });
       state.effects.push({
         kind: "tracer",
         x1: mx,
@@ -976,6 +1000,7 @@
         kind: stats.role,
         pierce: stats.pierce || 0,
         life: 1.15,
+        owner: tower.id,
       });
       const extra = stats.extra || 0;
       for (let n = 0; n < extra; n++) {
@@ -996,6 +1021,7 @@
           kind: stats.role,
           pierce: stats.pierce || 0,
           life: 1.15,
+          owner: tower.id,
         });
       }
       const sound = stats.role === "gunner" ? "mauler" : stats.role === "gatling" ? "gatling" : stats.role === "tread" ? "cannon" : stats.role === "chopper" ? "chopper" : "rifle";
@@ -1017,6 +1043,7 @@
           armorBite: stats.armorBite,
           splash: stats.splash,
           life: 1,
+          owner: tower.id,
         });
         tower.rocketCd = 1.6;
         audio.play("mortar");
@@ -1056,7 +1083,7 @@
         if (!inReach(en, 0)) return;
         if (!best || en.hp > best.hp) best = en;
       });
-      if (best) deal(best, 80, 1, { x: tower.x, y: tower.y });
+      if (best) deal(best, 80, 1, { x: tower.x, y: tower.y, owner: tower.id });
       state.shake = Math.max(state.shake, 3);
     } else if (spec.id === "thunder") {
       let best = null;
@@ -1066,12 +1093,12 @@
       });
       const x = best ? best.x : tower.x;
       const y = best ? best.y : tower.y;
-      splashDamage(x, y, 48, 36, 1);
+      splashDamage(x, y, 48, 36, 1, null, tower.id);
       state.shake = Math.max(state.shake, 4);
     } else if (spec.id === "blast") {
       enemies.forEach(function (en) {
         if (!inReach(en, 10)) return;
-        deal(en, 12, 0.4, { x: tower.x, y: tower.y });
+        deal(en, 12, 0.4, { x: tower.x, y: tower.y, owner: tower.id });
         en.hobble = Math.max(en.hobble || 0, 2.5);
       });
       spawnPoof(tower.x, tower.y, 1.4, true);
@@ -1088,7 +1115,7 @@
           burnDps: (stats.burnDps || 5) * 1.4,
           armorBite: stats.armorBite,
           burnSlow: stats.burnSlow,
-        }, { x: tower.x, y: tower.y });
+        }, { x: tower.x, y: tower.y, owner: tower.id });
       });
       state.effects.push({ kind: "flame", x: tower.x, y: tower.y - 8, a: tower.aim, r: stats.range + 6, cone: Math.PI * 0.85, t: 0, life: 0.32 });
       audio.play("flame");
@@ -1116,11 +1143,12 @@
           armorBite: 0.55,
           splash: spec.id === "swarm" ? 22 : 34,
           life: 1,
+          owner: tower.id,
         });
         n += 1;
         }
       }
-      if (!n) splashDamage(tower.x, tower.y + 20, 30, 14, 0.4);
+      if (!n) splashDamage(tower.x, tower.y + 20, 30, 14, 0.4, null, tower.id);
     }
     showBanner("Ability", spec.name, spec.blurb, "info");
     audio.play(spec.id === "rally" || spec.id === "storm" || spec.id === "triage" || spec.id === "overdrive" ? "wave" : spec.id === "belch" ? "flame" : "cannon");
@@ -1187,7 +1215,7 @@
         shot.x = shot.x0 + (shot.tx - shot.x0) * u;
         shot.y = shot.y0 + (shot.ty - shot.y0) * u - Math.sin(u * Math.PI) * arc;
         if (u >= 1) {
-          splashDamage(shot.tx, shot.ty, shot.splash || 24, shot.damage, shot.armorBite);
+          splashDamage(shot.tx, shot.ty, shot.splash || 24, shot.damage, shot.armorBite, null, shot.owner);
           shot.life = 0;
         }
         continue;
@@ -1201,8 +1229,8 @@
       for (const enemy of enemies) {
         if (enemy.dead) continue;
         if (distPointSeg(enemy.x, enemy.y, shot.px, shot.py, shot.x, shot.y) <= enemy.radius + shot.radius) {
-          deal(enemy, shot.damage, shot.armorBite, { x: shot.x, y: shot.y });
-          if (shot.burnDps && !enemy.dead) ignite(enemy, { burn: shot.burn, burnDps: shot.burnDps, armorBite: shot.armorBite }, { x: shot.x, y: shot.y });
+          deal(enemy, shot.damage, shot.armorBite, { x: shot.x, y: shot.y, owner: shot.owner });
+          if (shot.burnDps && !enemy.dead) ignite(enemy, { burn: shot.burn, burnDps: shot.burnDps, armorBite: shot.armorBite }, { x: shot.x, y: shot.y, owner: shot.owner });
           if (shot.pierce > 0) shot.pierce -= 1;
           else shot.life = 0;
           break;
@@ -1231,6 +1259,7 @@
             quiet: true,
             x: from.x,
             y: from.y,
+            owner: from.owner,
           });
           if (enemy.dead) continue;
         }
@@ -1421,6 +1450,10 @@
       if (won) root.BOTGSave.markChallenge(state.mapId, state.challenge);
       grantRankKits();
     }
+    let mvp = null;
+    (state.scoreboard || []).forEach(function (row) {
+      if (!mvp || row.kills > mvp.kills) mvp = row;
+    });
     state.result = {
       won: !!won,
       map: (B.map && B.map.name) || "The lane",
@@ -1431,6 +1464,7 @@
       takedowns: state.takedowns || 0,
       leaked: state.leaked || 0,
       towers: state.towers.length,
+      mvp: mvp && mvp.kills > 0 ? { name: (B.towers[mvp.type] && B.towers[mvp.type].name) || "Soldier", kills: mvp.kills } : null,
       stars: stars,
       medals: medals,
       xp: xpGain,
@@ -1532,7 +1566,7 @@
   function update(dt) {
     state.time += dt;
     tickFx(dt);
-    if (state.screen === "play" && state.coach && state.rewarded >= 1) finishCoach();
+    if (state.screen === "play" && state.coach && state.rewarded >= 2) finishCoach();
     if (state.screen !== "play") return;
     if (state.auto) {
       state.autoTimer -= dt;

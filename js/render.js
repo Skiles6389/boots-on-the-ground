@@ -173,9 +173,10 @@
       ctx.lineTo(sx, badgeY + badgeH);
       ctx.stroke();
     }
+    const locked = !!spec.locked;
     let drew = false;
     if (root.BOTGArt && root.BOTGArt.drawBust) {
-      if (!affordable) ctx.globalAlpha = 0.42;
+      if (locked) ctx.globalAlpha = 0.42;
       drew = root.BOTGArt.drawBust(ctx, spec.portraitKey, badgeX - 2, badgeY - 1, badgeW + 4, badgeH + 2);
       ctx.globalAlpha = 1;
     }
@@ -193,7 +194,7 @@
         drawPortrait(ctx, spec.portraitKey, badgeX, badgeY, badgeW, badgeH);
       }
     }
-    if (motion && affordable) {
+    if (motion && affordable && !locked) {
       const sweep = (state.time * 0.28 + phase) % 1;
       const sx = badgeX + sweep * (badgeW + 24) - 12;
       const g = ctx.createLinearGradient(sx, badgeY, sx + 14, badgeY + badgeH);
@@ -229,8 +230,8 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const ps = fitSize(ctx, cost, tagW - 16, Math.min(15, tagH - 1));
-    label(ctx, cost, x + w / 2 + (affordable ? 0 : 5), tagY + tagH / 2, ps, affordable ? "#3a2808" : "#4a1414", null, 0);
-    if (!affordable) drawLock(ctx, tagX + 9, tagY + tagH / 2 + 1, Math.min(11, tagH - 2));
+    label(ctx, cost, x + w / 2 + (locked ? 5 : 0), tagY + tagH / 2, ps, affordable ? "#3a2808" : "#4a1414", null, 0);
+    if (locked) drawLock(ctx, tagX + 9, tagY + tagH / 2 + 1, Math.min(11, tagH - 2));
   }
 
   function uiButton(ctx, state, spec) {
@@ -2244,16 +2245,16 @@
       pulse: state.placedCount > 0 && state.started === 0 && !m.compactStart,
       action: () => root.BOTG.launch(),
     });
-    const spd = B.meta.speeds[state.speedIndex];
-    const fast = spd !== 1;
+    const face = speedFace(state);
+    const fast = face.paused || face.label !== "1×";
     uiButton(ctx, state, {
       id: "speed",
       x: m.speed.x,
       y: m.speed.y,
       w: m.speed.w,
       h: m.speed.h,
-      label: spd + "×",
-      sub: m.compactStart ? "" : (fast ? "Normal" : "Fast"),
+      label: face.label,
+      sub: m.compactStart ? "" : face.sub,
       labelSize: m.compactStart ? 16 : 20,
       fillTop: fast ? "#c8f8a4" : "#fff3b0",
       fillBot: fast ? "#46c85a" : "#ffc83a",
@@ -2288,6 +2289,7 @@
         h: th,
         cost: price,
         affordable: afford,
+        locked: !open,
         portraitKey: key,
         shopTile: true,
         bob: i * 0.7,
@@ -2300,10 +2302,50 @@
     });
   }
 
+  function trimNum(n) {
+    const v = Math.round(n * 10) / 10;
+    return String(v);
+  }
+
+  function tierBits(stats, set) {
+    const bits = [];
+    function push(text) {
+      if (text && bits.length < 2) bits.push(text);
+    }
+    if (set.damage != null && set.damage !== stats.damage) push("Dmg " + stats.damage + "→" + set.damage);
+    if (set.rate != null && set.rate !== stats.rate) push(trimNum(stats.rate) + "→" + trimNum(set.rate) + "/s");
+    if (set.range != null && set.range !== stats.range) push("Reach " + stats.range + "→" + set.range);
+    if (set.extra != null && set.extra !== (stats.extra || 0)) push("+" + set.extra + " gun");
+    if (set.armorBite != null && set.armorBite !== (stats.armorBite || 0)) push(set.armorBite >= 0.5 ? "Cracks plates" : "Bites armor");
+    if (set.pierce != null && set.pierce !== (stats.pierce || 0)) push("Pierce " + set.pierce);
+    if (set.splash != null && set.splash !== (stats.splash || 0)) push("Splash " + set.splash);
+    if (set.slowOnHit || set.slowAura) push("Slows the file");
+    if (set.detect || set.detectAura) push("Sees hidden");
+    if (set.burn || set.burnDps) push("Burn " + (set.burnDps || stats.burnDps || ""));
+    if (set.grenadeEvery) push("Splash every " + set.grenadeEvery);
+    if (set.aura) push("Friends shoot faster");
+    if (set.ace) push("A heavy shot");
+    if (set.mark) push("Marks targets");
+    if (set.wavePay) push("+$" + set.wavePay + " a round");
+    if (set.aid) push("Friends nearby");
+    if (set.cone && !bits.length) push("Wider jet");
+    return bits.join(" · ");
+  }
+
+  function speedFace(state) {
+    const list = B.meta.speeds;
+    const spd = list[state.speedIndex] == null ? 1 : list[state.speedIndex];
+    const next = list[(state.speedIndex + 1) % list.length];
+    const word = function (n) { return n === 0 ? "Pause" : n + "×"; };
+    return { label: spd === 0 ? "||" : spd + "×", sub: word(next), paused: spd === 0 };
+  }
+
   function drawPathButton(ctx, state, tower, p, x, y, w, h) {
     const cur = (tower.ranks && tower.ranks[p.id]) || 0;
     const next = cur < p.tiers.length ? p.tiers[cur] : null;
     const chev = !next ? "" : cur >= 3 ? " · 2 chev" : " · 1 chev";
+    const stats = B.statsFor(tower.type, tower.ranks);
+    const effect = next ? tierBits(stats, next.set || {}) : "";
     const tight = h < 48;
     uiButton(ctx, state, {
       id: "path-" + p.id,
@@ -2312,7 +2354,7 @@
       w: w,
       h: h,
       label: next ? p.name + " " + (cur + 1) : p.name + " max",
-      sub: next ? next.name + "  $" + B.pay(next.cost) + chev : "Path finished",
+      sub: next ? (effect || next.name) + "  $" + B.pay(next.cost) + chev : "Path finished",
       labelSize: tight ? 13 : 15,
       subSize: tight ? 11 : 12,
       fillTop: next ? "#c8f8b0" : "#efe6d2",
@@ -2464,15 +2506,15 @@
       disabled: disabled,
       action: () => root.BOTG.launch(),
     });
-    const spd = B.meta.speeds[state.speedIndex];
-    const fast = spd !== 1;
+    const face = speedFace(state);
+    const fast = face.paused || face.label !== "1×";
     uiButton(ctx, state, {
       id: "speed",
       x: m.speed.x,
       y: y,
       w: speedW,
       h: h,
-      label: spd + "×",
+      label: face.label,
       labelSize: 14,
       fillTop: fast ? "#c8f8a4" : "#fff3b0",
       fillBot: fast ? "#46c85a" : "#ffc83a",
@@ -2598,7 +2640,7 @@
       ctx.textBaseline = "middle";
       label(ctx, "BOOTS ON", L.vw / 2, 86, 40, "#ffe56a", "#2a3420", 8);
       label(ctx, "THE GROUND", L.vw / 2, 132, 36, "#ffe56a", "#2a3420", 8);
-      label(ctx, "Thirty rounds. Three maps.", L.vw / 2, 168, 16, "#ffffff", INK, 3);
+      label(ctx, "Thirty rounds. Seven maps.", L.vw / 2, 168, 16, "#ffffff", INK, 3);
       const feet = Math.min(L.vh * 0.46, 420);
       drawSoldier(ctx, L.vw * 0.28, feet, { team: "player", role: "trooper", aim: 0.35, phase: state.time * 2, scale: 1.7 });
       drawSoldier(ctx, L.vw * 0.74, feet, { team: "enemy", role: "grunt", aim: Math.PI - 0.35, phase: state.time * 2 + 1, scale: 1.65 });
@@ -2649,7 +2691,7 @@
       ctx.textBaseline = "middle";
       label(ctx, "BOOTS ON", 28, 78, 36, "#ffe56a", "#2a3420", 7);
       label(ctx, "THE GROUND", 28, 118, 32, "#ffe56a", "#2a3420", 7);
-      label(ctx, "Thirty rounds. Three maps.", 28, 156, 16, "#ffffff", INK, 3);
+      label(ctx, "Thirty rounds. Seven maps.", 28, 156, 16, "#ffffff", INK, 3);
       drawSoldier(ctx, L.vw * 0.42, L.vh * 0.62, { team: "player", role: "gatling", aim: 0.45, phase: state.time * 2, scale: 1.35 });
       drawSoldier(ctx, L.vw * 0.58, L.vh * 0.66, { team: "enemy", role: "heavy", aim: Math.PI, phase: state.time * 2, scale: 1.3 });
       uiButton(ctx, state, {
@@ -2812,12 +2854,12 @@
         action: () => root.BOTG.setDifficulty(id),
       });
     });
-    const audioH = 36;
+    const audioH = 44;
     const audioY = L.vh - audioH - 8;
     const armoryH = 44;
     const armoryY = audioY - armoryH - 6;
     const chalY = diffY + diffH + 6;
-    const chalH = 32;
+    const chalH = 44;
     const challenges = B.challenges || [{ id: "normal", name: "Normal" }];
     const chalW = Math.floor((L.vw - 28 - 6 * (challenges.length - 1)) / challenges.length);
     const chalOn = (Save && Save.challenge()) || state.challenge || "normal";
@@ -2886,7 +2928,6 @@
         fillTop: locked ? "#d9d3c8" : "#d5d6a0",
         fillBot: locked ? "#c9c2b6" : "#5c7a3a",
         lip: locked ? "#8d867c" : "#2c3c22",
-        disabled: locked,
         action: () => root.BOTG.startGame(map.id),
       });
     }
@@ -2964,13 +3005,50 @@
     label(ctx, def.name.toUpperCase(), x + w / 2, y + 9, 12, "#ffe56a", INK, 3);
   }
 
+  function drawPause(ctx, state, L) {
+    if (state.screen !== "play" || !speedFace(state).paused) return;
+    const w = Math.min(340, L.mapBox.w - 20);
+    const h = 78;
+    const x = L.mapBox.x + (L.mapBox.w - w) / 2;
+    const y = L.mapBox.y + 10;
+    fillRound(ctx, x, y + 3, w, h, 16, "rgba(0,0,0,0.2)");
+    fillRound(ctx, x, y, w, h, 16, "#fff6df");
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = INK;
+    strokeRound(ctx, x, y, w, h, 16);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    label(ctx, "Paused", x + 14, y + 22, 16, INK, null, 0);
+    font(ctx, 12);
+    ctx.fillStyle = "#5c4630";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    drawWrapped(ctx, "The march is holding. Tap || for 1×.", x + 14, y + 36, w - 120, 14, 2);
+    uiButton(ctx, state, {
+      id: "pause-maps",
+      x: x + w - 96,
+      y: y + (h - 44) / 2,
+      w: 82,
+      h: 44,
+      label: "Maps",
+      labelSize: 14,
+      fillTop: "#fff8e4",
+      fillBot: "#f0ddb0",
+      lip: "#8a6840",
+      ink: INK,
+      stroke: false,
+      action: () => root.BOTG.openMaps(),
+    });
+  }
+
   function drawCoach(ctx, state, L) {
     if (!state.coach || state.screen !== "play") return;
-    const step = state.started > 0 ? 2 : state.placedCount > 0 ? 1 : 0;
+    const step = state.rewarded > 0 ? 3 : state.started > 0 ? 2 : state.placedCount > 0 ? 1 : 0;
     const lines = [
       "Plant a Trooper on the glowing mark.",
-      "Chevrons mark the march. Tap Start Round.",
-      "Tap your soldier to buy a chevron.",
+      "The marks show the march. Tap Start Round.",
+      "Between rounds, tap your soldier and buy a chevron.",
+      "The 1× button goes to 2×, then Pause. Aim picks who they shoot.",
     ];
     const h = 72;
     const w = Math.min(360, L.mapBox.w - 16);
@@ -2983,7 +3061,7 @@
     strokeRound(ctx, x, y, w, h, 16);
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    label(ctx, "Drill " + (step + 1) + " of 3", x + 12, y + 16, 11, "#8a6840", null, 0);
+    label(ctx, "Drill " + (step + 1) + " of 4", x + 12, y + 16, 11, "#8a6840", null, 0);
     font(ctx, 13);
     const words = lines[step];
     const maxW = w - 96;
@@ -2997,7 +3075,7 @@
       y: y + (h - 44) / 2,
       w: 64,
       h: 44,
-      label: step === 2 ? "Got it" : "Skip",
+      label: step === 3 ? "Got it" : "Skip",
       labelSize: 13,
       fillTop: "#fff8e4",
       fillBot: "#f0ddb0",
@@ -3026,14 +3104,16 @@
       purse: 0,
     };
     const w = Math.min(380, L.vw - 20);
-    const cellH = 38;
-    const statsTop = 82;
+    const compact = L.vh < 520;
+    const cellH = compact ? 30 : 36;
+    const statsTop = compact ? 72 : 82;
     const statsEnd = statsTop + cellH * 2 + 6;
-    const medalH = win ? 32 : 0;
-    const retryH = 44;
-    const mapsH = 40;
-    const freeH = win ? 40 : 0;
-    const retryTop = statsEnd + 12 + medalH + (win ? 10 : 0);
+    const mvpH = compact ? 24 : 28;
+    const medalH = win ? (compact ? 26 : 30) : 0;
+    const retryH = compact ? 40 : 44;
+    const mapsH = compact ? 36 : 40;
+    const freeH = win ? (compact ? 36 : 40) : 0;
+    const retryTop = statsEnd + 8 + mvpH + 8 + medalH + (win ? 6 : 0);
     const mapsTop = retryTop + retryH + (win ? 8 + freeH + 8 : 12);
     const h = Math.min(L.vh - 16, mapsTop + mapsH + 14);
     const x = (L.vw - w) / 2;
@@ -3075,13 +3155,21 @@
       ctx.strokeStyle = INK;
       strokeRound(ctx, cx, cy, cellW, cellH, 10);
       ctx.textAlign = "center";
-      label(ctx, pair[1], cx + cellW / 2, cy + 14, 16, INK, null, 0);
+      label(ctx, pair[1], cx + cellW / 2, cy + cellH * 0.38, compact ? 14 : 16, INK, null, 0);
       font(ctx, 11);
       ctx.fillStyle = "#8a6840";
-      ctx.fillText(pair[0], cx + cellW / 2, cy + 28);
+      ctx.fillText(pair[0], cx + cellW / 2, cy + cellH * 0.74);
     });
+    const mvpY = y + statsEnd + 8;
+    fillRound(ctx, x + 14, mvpY, w - 28, mvpH, 10, "#fff");
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = INK;
+    strokeRound(ctx, x + 14, mvpY, w - 28, mvpH, 10);
+    ctx.textAlign = "center";
+    const mvpText = r.mvp ? "Top gun  " + r.mvp.name + " · " + r.mvp.kills : "Top gun  —";
+    label(ctx, mvpText, x + w / 2, mvpY + mvpH / 2, compact ? 12 : 13, INK, null, 0);
     if (win) {
-      const my = y + statsEnd + 10;
+      const my = y + statsEnd + 8 + mvpH + 8;
       fillRound(ctx, x + 14, my, w - 28, medalH, 10, "#ffe9a0");
       ctx.lineWidth = 2;
       ctx.strokeStyle = INK;
@@ -3688,6 +3776,7 @@
         }
         drawHeader(ctx, state, L);
         drawCoach(ctx, state, L);
+        drawPause(ctx, state, L);
         drawAbilityBar(ctx, state, L);
         drawPanel(ctx, state, L);
         drawBanner(ctx, state, L);
