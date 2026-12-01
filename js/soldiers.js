@@ -246,10 +246,9 @@
     if (opt.pack) blob(ctx, -6, -18, 3.2, 4, "#c6b48a", 0.2);
     if (opt.cross) {
       ctx.strokeStyle = "#f4efe4";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(-6, -18);
-      ctx.lineTo(-6, -12);
       ctx.moveTo(-9, -15);
       ctx.lineTo(-3, -15);
       ctx.stroke();
@@ -448,6 +447,41 @@
       ctx.translate(8, -18);
       gun(ctx, 13, -0.12);
       ctx.restore();
+    } else if (role === "sniper" || role === "sapper" || role === "smoke") {
+      const grey = { cloth: "#7c807a", clothDk: "#454a46", helm: "#3c3834", belt: "#b4232c", boot: "#2a2420" };
+      person(ctx, grey, true, ph * (role === "sniper" ? 0.65 : 0.9), {
+        hat: role === "sapper" ? "kepi" : "fieldCap",
+        head: 6.5,
+        stride: role === "sniper" ? 0.65 : 0.9,
+        bulk: role === "sapper" ? 1.05 : 0.96,
+      });
+      if (role === "sniper") {
+        ctx.save();
+        ctx.translate(6, -18);
+        gun(ctx, 24, -0.42);
+        ctx.restore();
+        blob(ctx, 4, -30, 2.2, 1.4, "#1c1814", 0);
+      } else if (role === "sapper") {
+        ctx.strokeStyle = "#c6a25c";
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(10, -20);
+        ctx.lineTo(16, -14);
+        ctx.moveTo(14, -20);
+        ctx.lineTo(18, -16);
+        ctx.stroke();
+        blob(ctx, -8, -20, 3.2, 2.4, "#5c5348", 0.2);
+      } else {
+        blob(ctx, 9, -14, 3.4, 4.2, "#5a605c", 0);
+        ctx.fillStyle = "rgba(210, 214, 208, 0.85)";
+        ctx.beginPath();
+        ctx.ellipse(12, -24, 6, 4, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
     } else if (role === "brute") {
       person(ctx, pal, true, ph * 0.6, { hat: "kepi", bulk: 1.35, head: 6.2, stride: 0.7 });
     } else if (role === "heavy") {

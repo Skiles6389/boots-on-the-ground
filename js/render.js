@@ -1275,12 +1275,37 @@
     strokeRound(ctx, x, y, w, h, 2);
   }
 
+  function deepestBranch(opt) {
+    const ranks = opt.ranks;
+    let depth = 0;
+    let branch = "";
+    if (ranks && typeof ranks === "object") {
+      Object.keys(ranks).forEach(function (k) {
+        const r = ranks[k] || 0;
+        if (r > depth) {
+          depth = r;
+          branch = k;
+        }
+      });
+    }
+    if (!depth) depth = Math.min(4, opt.chevrons || 0);
+    return { depth: depth, branch: branch };
+  }
+
   function drawUpgradeLook(ctx, x, y, opt, phase) {
-    const n = opt.chevrons || 0;
-    if (n < 1 || opt.team === "enemy") return;
+    const look = deepestBranch(opt);
+    const n = look.depth;
+    const total = opt.chevrons || 0;
+    if ((n < 1 && total < 1) || opt.team === "enemy") return;
     const role = opt.role || "trooper";
     const face = Math.cos(opt.aim || 0) >= 0 ? 1 : -1;
-    const top = n >= 5;
+    const top = total >= 5;
+    const sash = {
+      suppress: "#7dcea0", pin: "#7dcea0", slow: "#7dcea0",
+      tracer: "#e07a4a", antimateriel: "#9aa7b2", bore: "#9aa7b2", heat: "#e07a4a",
+      belt: "#e6c15a", marksman: "#e6c15a", deadeye: "#e6c15a",
+      fireteam: "#8fd0ff", spotter: "#8fd0ff", battery: "#8fd0ff",
+    }[look.branch] || "#c6a25c";
     if (phase === "back") {
       if (!top) return;
       ctx.save();
@@ -1298,6 +1323,15 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(face * (opt.scale || 1), opt.scale || 1);
+    if (n >= 1) {
+      ctx.fillStyle = sash;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(-16, -20, 6, 10, 2) : ctx.rect(-16, -20, 6, 10);
+      ctx.fill();
+      ctx.stroke();
+    }
     if (n >= 4 && role !== "chopper") {
       kitBox(ctx, -22, -4, 18, 9, "#8d7844");
       kitBox(ctx, 4, -3, 18, 9, "#c4a15a");
@@ -1848,6 +1882,14 @@
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+    } else if (fx.kind === "smoke") {
+      const k = fx.t / fx.life;
+      ctx.globalAlpha = 0.28 * (1 - k);
+      ctx.fillStyle = "#d5d8d2";
+      ctx.beginPath();
+      ctx.ellipse(fx.x, fx.y, (fx.r || 30) * (0.7 + k), (fx.r || 30) * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
     } else if (fx.kind === "tracer") {
       ctx.save();
       ctx.globalAlpha = 1 - k * 0.3;
@@ -2346,6 +2388,9 @@
     const chev = !next ? "" : cur >= 3 ? " · 2 chev" : " · 1 chev";
     const stats = B.statsFor(tower.type, tower.ranks);
     const effect = next ? tierBits(stats, next.set || {}) : "";
+    const need = !next ? 0 : cur >= 3 ? 2 : 1;
+    const used = B.chevronsUsed ? B.chevronsUsed(tower.type, tower.ranks) : 0;
+    const capped = next && used + need > (B.chevronCap || 6);
     const tight = h < 48;
     uiButton(ctx, state, {
       id: "path-" + p.id,
@@ -2354,11 +2399,11 @@
       w: w,
       h: h,
       label: next ? p.name + " " + (cur + 1) : p.name + " max",
-      sub: next ? (effect || next.name) + "  $" + B.pay(next.cost) + chev : "Path finished",
+      sub: !next ? "Path finished" : capped ? "Past the 6-chevron cap" : (effect || next.name) + "  $" + B.pay(next.cost) + chev,
       labelSize: tight ? 13 : 15,
       subSize: tight ? 11 : 12,
-      fillTop: next ? "#c8f8b0" : "#efe6d2",
-      fillBot: next ? "#5ad86a" : "#e4d8c0",
+      fillTop: next && !capped ? "#c8f8b0" : "#efe6d2",
+      fillBot: next && !capped ? "#5ad86a" : "#e4d8c0",
       lip: "#2c3c22",
       ink: INK,
       stroke: false,
@@ -2881,7 +2926,49 @@
         action: () => root.BOTG.setChallenge(c.id),
       });
     });
-    const cardsTop = chalY + chalH + 8;
+    const orderDate = (function () {
+      const d = new Date();
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    })();
+    const orders = B.dailyFor ? B.dailyFor(orderDate) : null;
+    const dailySave = Save && Save.data.daily;
+    const dailyDone = !!(orders && dailySave && dailySave.today === orders.date && dailySave.todayWon);
+    const dailyY = chalY + chalH + 6;
+    const dailyH = 52;
+    if (orders) {
+      const mapName = (B.maps[orders.map] && B.maps[orders.map].name) || "The lane";
+      const diffName = (B.difficulties[orders.diff] && B.difficulties[orders.diff].name) || "Medium";
+      fillRound(ctx, 14, dailyY, L.vw - 28, dailyH, 14, "#fff6df");
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = INK;
+      strokeRound(ctx, 14, dailyY, L.vw - 28, dailyH, 14);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const streak = dailySave ? dailySave.streak || 0 : 0;
+      const best = dailySave && dailySave.bestRound ? " · best " + dailySave.bestRound : "";
+      label(ctx, (dailyDone ? "Orders done" : "Today's orders") + " · streak " + streak + best, 26, dailyY + 14, 11, "#8a5a18", null, 0);
+      font(ctx, 12);
+      ctx.fillStyle = INK;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      drawWrapped(ctx, mapName + " · " + diffName + " · " + orders.mod.name, 26, dailyY + 24, L.vw - 156, 14, 2);
+      uiButton(ctx, state, {
+        id: "daily",
+        x: L.vw - 118,
+        y: dailyY + 6,
+        w: 96,
+        h: 40,
+        label: dailyDone ? "Again" : "Fight",
+        labelSize: 15,
+        fillTop: "#ffe08a",
+        fillBot: "#f0b429",
+        lip: "#a86a08",
+        ink: INK,
+        stroke: false,
+        action: () => root.BOTG.startDaily(),
+      });
+    }
+    const cardsTop = (orders ? dailyY + dailyH : chalY + chalH) + 8;
     const cardsBottom = armoryY - 8;
     const maps = (B.mapOrder || ["maple", "cactus", "frost"]).map(function (id) { return B.maps[id]; }).filter(Boolean);
     function card(map, x, y, w, h) {
@@ -3175,7 +3262,8 @@
       ctx.strokeStyle = INK;
       strokeRound(ctx, x + 14, my, w - 28, medalH, 10);
       ctx.textAlign = "center";
-      label(ctx, "+" + (r.medals || 0) + " medals · " + (r.rank || "Recruit"), x + w / 2, my + medalH / 2, 13, "#3a2208", null, 0);
+      const dailyBit = r.dailyReward && r.dailyReward.xp ? ("Daily +" + r.dailyReward.xp + " xp · streak " + r.dailyReward.streak) : "";
+      label(ctx, dailyBit || ("+" + (r.medals || 0) + " medals · " + (r.rank || "Recruit")), x + w / 2, my + medalH / 2, 13, "#3a2208", null, 0);
     }
     const btnW = Math.min(220, w - 36);
     if (win) {
@@ -3524,6 +3612,7 @@
             const role = roles[e.type] || e.type;
             const illustrated = !!(root.BOTGArt && root.BOTGArt.has(role));
             const bossScale = e.type === "vex" ? 1.45 : 1;
+            if (e.cloak > 0) ctx.globalAlpha = 0.4;
             drawSoldier(ctx, e.x, e.y, {
               team: "enemy",
               role: role,
@@ -3532,9 +3621,17 @@
               scale: illustrated ? bossScale : B.enemies[e.type].scale,
               flash: e.flash,
               slow: e.slow,
-              revealed: e.revealed,
+              revealed: e.revealed && !(e.cloak > 0),
               shield: e.shieldMax ? e.shieldHp / e.shieldMax : null,
             });
+            if (e.cloak > 0) {
+              ctx.globalAlpha = 0.35;
+              ctx.fillStyle = "#d8dcd6";
+              ctx.beginPath();
+              ctx.ellipse(e.x, e.y - 14, 16, 10, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.globalAlpha = 1;
+            }
           }
           if (!dying && e.plates > 0) {
             ctx.strokeStyle = "rgba(190,206,218,0.85)";

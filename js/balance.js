@@ -556,6 +556,45 @@
         camo: true,
         suppress: true,
       },
+      sniper: {
+        name: "Scowl Sniper",
+        hp: 16,
+        speed: 36,
+        cash: 12,
+        armor: 0,
+        leak: 2,
+        radius: 12,
+        scale: 1,
+        vehicle: false,
+        sniper: true,
+        intro: ["Scowl Sniper", "He stands in the open and pins the nearest gun for a moment. Drop him before he settles."],
+      },
+      sapper: {
+        name: "Field Sapper",
+        hp: 18,
+        speed: 38,
+        cash: 11,
+        armor: 0,
+        leak: 1,
+        radius: 12,
+        scale: 1,
+        vehicle: false,
+        sapper: true,
+        intro: ["Field Sapper", "He welds plate coats and vehicles back together. Kill him, then the armor."],
+      },
+      smoke: {
+        name: "Smoke Bearer",
+        hp: 14,
+        speed: 42,
+        cash: 11,
+        armor: 0,
+        leak: 1,
+        radius: 12,
+        scale: 1,
+        vehicle: false,
+        smoke: true,
+        intro: ["Smoke Bearer", "His canister hides the soldiers beside him. A recon upgrade sees through the cloud."],
+      },
       stick: {
         name: "Stick Trooper",
         hp: 12,
@@ -762,13 +801,14 @@
         ],
       },
       {
-        name: "Jeeps",
-        hint: "Jeeps are new. Tough, and quicker than a heavy. Cannons and Longshots focus them.",
+        name: "Scowl Snipers",
+        hint: "Scowl Snipers are new. They stand in the open and pin a nearby gun. The jeeps still need a cannon.",
         reward: 230,
         groups: [
-          { type: "jeep", count: 2, interval: 2.1 },
-          { type: "grunt", count: 5, interval: 0.7 },
-          { type: "heavy", count: 2, interval: 1.2 },
+          { type: "sniper", count: 2, interval: 1.6 },
+          { type: "jeep", count: 2, interval: 2.2 },
+          { type: "grunt", count: 4, interval: 0.75 },
+          { type: "heavy", count: 1, interval: 1.4 },
         ],
       },
       {
@@ -792,12 +832,13 @@
         ],
       },
       {
-        name: "Plate Line",
-        hint: "More plate coats, with scouts using them as cover.",
+        name: "Field Sappers",
+        hint: "Field Sappers are new. They weld plate coats back together. Kill the sapper, then the coat.",
         reward: 265,
         groups: [
-          { type: "plate", count: 6, interval: 0.9 },
-          { type: "scout", count: 5, interval: 0.55 },
+          { type: "plate", count: 4, interval: 1.05 },
+          { type: "sapper", count: 2, interval: 1.2 },
+          { type: "scout", count: 4, interval: 0.55 },
         ],
       },
       {
@@ -829,13 +870,14 @@
         ],
       },
       {
-        name: "Stick Drop",
-        hint: "Stick troopers drop even later. You already know the chute. Watch the far bend.",
+        name: "Smoke",
+        hint: "Smoke Bearers are new. The cloud hides whoever stands in it. The chutes from last round still drop late.",
         reward: 325,
         groups: [
-          { type: "stick", count: 3, interval: 1.05 },
-          { type: "para", count: 3, interval: 0.9 },
-          { type: "gnat", count: 2, interval: 1.0 },
+          { type: "smoke", count: 2, interval: 1.5 },
+          { type: "stick", count: 2, interval: 1.1 },
+          { type: "para", count: 2, interval: 1.0 },
+          { type: "grunt", count: 4, interval: 0.55 },
         ],
       },
       {
@@ -863,11 +905,12 @@
         hint: "Half-tracks, bulwarks, and a sprint of dash scouts. Everything you have practiced, at once.",
         reward: 400,
         groups: [
-          { type: "dash", count: 6, interval: 0.4 },
+          { type: "dash", count: 5, interval: 0.42 },
           { type: "bulwark", count: 2, interval: 1.0 },
           { type: "halftrack", count: 2, interval: 1.4 },
-          { type: "gnat", count: 3, interval: 0.7 },
-          { type: "camo", count: 3, interval: 0.65 },
+          { type: "gnat", count: 2, interval: 0.75 },
+          { type: "camo", count: 2, interval: 0.7 },
+          { type: "sniper", count: 1, interval: 1.1 },
         ],
       },
       {
@@ -1266,6 +1309,30 @@
 
   B.pay = function pay(n) {
     return Math.max(5, Math.round(Number(n) * (B.costMul || 1)));
+  };
+
+  // Same orders for every phone whose local date matches. No server.
+  B.dailyFor = function dailyFor(dateStr) {
+    let h = 2166136261;
+    const s = String(dateStr || "");
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    h >>>= 0;
+    const maps = B.mapOrder || ["maple"];
+    const map = maps[h % maps.length];
+    const diffs = ["medium", "medium", "easy", "medium", "hard"];
+    const diff = diffs[(h >>> 4) % diffs.length];
+    const mods = [
+      { id: "nogatling", name: "No Gatling", blurb: "The hose stays in the rack.", ban: ["gatling"] },
+      { id: "swift", name: "Swift march", blurb: "The file moves a little quicker.", speed: 1.1 },
+      { id: "thin", name: "Thin purse", blurb: "You start with less cash.", cashMul: 0.75 },
+      { id: "nosky", name: "Ground crew", blurb: "No Sky Guard and no Chopper.", ban: ["sky", "chopper"] },
+      { id: "rifles", name: "Rifles", blurb: "Troopers and Longshots only.", towers: ["trooper", "longshot"] },
+    ];
+    const mod = mods[(h >>> 8) % mods.length];
+    return { date: s, map: map, diff: diff, mod: mod };
   };
 
   B.setMap("maple");
