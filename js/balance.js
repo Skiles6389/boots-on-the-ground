@@ -318,6 +318,64 @@
           { name: "Twin Belts", cost: 320, blurb: "A second stream joins the first.", set: { rate: 14, extra: 1, range: 96 } },
         ],
       },
+      doc: {
+        name: "Field Medic",
+        short: "Medic",
+        cost: 120,
+        blurb: "Does not shoot. Gets pinned guns back up, and the pocket fires a little faster.",
+        aim: "near",
+        tip: ["Field Medic", "He does not shoot. He gets pinned and stunned guns back on their feet, and the pocket fires a little faster."],
+        base: {
+          damage: 0,
+          range: 86,
+          rate: 0,
+          armorBite: 0,
+          projectileSpeed: 0,
+          aid: 1.06,
+          mend: 0.9,
+          role: "doc",
+        },
+      },
+      mines: {
+        name: "Sapper Crew",
+        short: "Sappers",
+        cost: 155,
+        blurb: "Lays mines on the lane. Crowds hate them. Armor walks through until the charges are bored.",
+        aim: "near",
+        tip: ["Sapper Crew", "Mines on the path. Groups eat the splash. Armor shrugs it off until you bore the charges."],
+        base: {
+          damage: 7,
+          range: 92,
+          rate: 0,
+          armorBite: 0.08,
+          projectileSpeed: 0,
+          splash: 30,
+          mineEvery: 2.5,
+          mineCap: 4,
+          role: "mines",
+        },
+      },
+      radio: {
+        name: "Radio Op",
+        short: "Radio",
+        cost: 210,
+        blurb: "Calls a strike where you tap, and his set sees through smoke and fog.",
+        aim: "near",
+        tip: ["Radio Op", "Tap the strike, then tap the ground. His set also shows smoke and fog to the guns beside him."],
+        base: {
+          damage: 0,
+          range: 110,
+          rate: 0,
+          armorBite: 0.15,
+          projectileSpeed: 0,
+          detect: 1,
+          spot: 1,
+          strikeDmg: 16,
+          splash: 34,
+          strikeCd: 22,
+          role: "radio",
+        },
+      },
     },
 
     enemies: {
@@ -988,7 +1046,7 @@
 
   const B = root.BOTG_BALANCE;
 
-  B.towerOrder = ["trooper", "longshot", "gatling", "flame", "mortar", "tread", "engineer", "tent", "sky", "chopper", "gunner"];
+  B.towerOrder = ["trooper", "longshot", "gatling", "flame", "mortar", "doc", "tread", "engineer", "mines", "tent", "sky", "chopper", "radio", "gunner"];
 
   B.statsFor = function statsFor(type, rank) {
     const def = B.towers[type];
@@ -1403,9 +1461,9 @@
   B.ranks = [
     { id: "recruit", name: "Recruit", xp: 0, towers: ["trooper", "gatling", "longshot"] },
     { id: "private", name: "Private", xp: 200, towers: ["mortar"], perk: { cash: 10 } },
-    { id: "corporal", name: "Corporal", xp: 480, towers: ["engineer", "flame"], perk: { refund: 0.75 } },
-    { id: "sergeant", name: "Sergeant", xp: 900, towers: ["sky", "tread"], skin: "night" },
-    { id: "lieutenant", name: "Lieutenant", xp: 1400, towers: ["tent", "chopper"], perk: { lives: 1 } },
+    { id: "corporal", name: "Corporal", xp: 480, towers: ["engineer", "flame", "doc"], perk: { refund: 0.75 } },
+    { id: "sergeant", name: "Sergeant", xp: 900, towers: ["sky", "tread", "mines"], skin: "night" },
+    { id: "lieutenant", name: "Lieutenant", xp: 1400, towers: ["tent", "chopper", "radio"], perk: { lives: 1 } },
     { id: "captain", name: "Captain", xp: 2200, towers: ["gunner"], perk: { cash: 20, lives: 1 }, skin: "dress" },
   ];
 

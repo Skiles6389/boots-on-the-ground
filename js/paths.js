@@ -220,6 +220,66 @@
         ["Dragon Pit", "Plate and flesh both cook.", { burnSlow: 1, armorBite: 0.7, burnDps: 6, range: 80 }],
       ]),
     ],
+    doc: [
+      path("ward", "Ward", 120, [
+        ["Quick Hands", "Pinned guns get up faster.", { mend: 1.4 }],
+        ["Wake Them", "A stunned crew is back in the fight.", { mend: 1.9 }],
+        ["Trauma Kit", "He reaches a step farther.", { mend: 2.2, range: 98 }],
+        ["One More Life", "A clear lane gives a life back.", { mend: 2.2, range: 104, lifeOnClear: 1 }],
+      ]),
+      path("tempo", "Tempo", 120, [
+        ["Cadence", "Friends nearby fire a little faster.", { aid: 1.12 }],
+        ["Drum", "The volley picks up.", { aid: 1.18 }],
+        ["Metronome", "The pocket keeps the beat.", { aid: 1.24 }],
+        ["Full Tempo", "Everyone in the pocket hurries.", { aid: 1.3, range: 96 }],
+      ]),
+      path("reach", "Reach", 120, [
+        ["Longer Arm", "The satchel covers more grass.", { range: 102 }],
+        ["Circuit", "He walks a wider ward.", { range: 116, mend: 1.15 }],
+        ["The Line", "Most of the pocket is in reach.", { range: 128 }],
+        ["Whole Pocket", "Rate and reach together.", { range: 140, aid: 1.12, mend: 1.3 }],
+      ]),
+    ],
+    mines: [
+      path("charges", "Charges", 155, [
+        ["Bigger Can", "A fatter splash.", { damage: 11, splash: 38 }],
+        ["Wide Charge", "The burst covers a file.", { damage: 14, splash: 46 }],
+        ["Satchel", "Crowds really hate this one.", { damage: 18, splash: 52 }],
+        ["Pit", "A hole in the lane.", { damage: 24, splash: 58 }],
+      ]),
+      path("belt", "Belt", 155, [
+        ["Faster Plant", "The next mine comes sooner.", { mineEvery: 2.0 }],
+        ["Second Pair", "Two sappers, more mines.", { mineEvery: 1.55, mineCap: 5 }],
+        ["Busy Hands", "The lane stays seeded.", { mineEvery: 1.2, mineCap: 6 }],
+        ["Assembly", "A mine almost as fast as they walk.", { mineEvery: 0.9, mineCap: 7 }],
+      ]),
+      path("bore", "Bore", 155, [
+        ["Shaped Charge", "Armor starts to notice.", { armorBite: 0.35, damage: 9 }],
+        ["Penetrator", "Plate is no longer a joke.", { armorBite: 0.55, damage: 11 }],
+        ["Can Opener", "The hull takes the blast.", { armorBite: 0.8, damage: 13 }],
+        ["Hull Charge", "Mines crack armor.", { armorBite: 1, damage: 16, splash: 40 }],
+      ]),
+    ],
+    radio: [
+      path("strike", "Strike", 210, [
+        ["Heavier Bomb", "The jet drops a bigger one.", { strikeDmg: 26 }],
+        ["Wide Stick", "The burst covers more of the file.", { strikeDmg: 30, splash: 46 }],
+        ["Armor Mix", "The bomb starts cracking plate.", { strikeDmg: 34, splash: 48, armorBite: 0.55 }],
+        ["Thunder Call", "A real hole, and the jets return sooner.", { strikeDmg: 42, splash: 54, armorBite: 0.75, strikeCd: 16 }],
+      ]),
+      path("net", "Net", 210, [
+        ["Longer Ear", "The set hears farther.", { range: 128 }],
+        ["Spotter Net", "Marked foes take a little extra.", { range: 136, mark: 0.15 }],
+        ["Wide Net", "Smoke and fog stay useless nearby.", { range: 150, spot: 1 }],
+        ["Command Net", "The whole pocket can see.", { range: 164, detectAura: 1, mark: 0.2 }],
+      ]),
+      path("relay", "Relay", 210, [
+        ["Quicker Call", "The jets turn around faster.", { strikeCd: 18 }],
+        ["Friends", "Guns beside the set fire a little faster.", { strikeCd: 18, aid: 1.08 }],
+        ["Side Purse", "A few coins when the lane clears.", { strikeCd: 16, aid: 1.1, wavePay: 12 }],
+        ["Full Relay", "Call, tempo, and a crate.", { strikeCd: 14, aid: 1.14, wavePay: 18 }],
+      ]),
+    ],
     gunner: [
       path("twin", "Twin Guns", 480, [
         ["Brace", "The barrel settles and spins up.", { rate: 13, range: 92 }],
@@ -261,11 +321,15 @@
     tent: { path: "aid", tier: 4, id: "triage", name: "Triage", blurb: "Friends nearby shoot faster for a few seconds.", cd: 26 },
     flame: { path: "heat", tier: 4, id: "belch", name: "Belch", blurb: "A wide gout of fire in range.", cd: 22 },
     gunner: { path: "twin", tier: 4, id: "overdrive", name: "Overdrive", blurb: "The miniguns spin past the red line.", cd: 24 },
+    doc: { path: "ward", tier: 4, id: "revive", name: "Revive", blurb: "Clear every pin and stun in range.", cd: 24 },
+    mines: { path: "charges", tier: 4, id: "detonate", name: "Detonate", blurb: "Blow every mine this crew planted.", cd: 18 },
+    radio: { always: true, id: "airstrike", name: "Airstrike", blurb: "Tap, then tap the target.", cd: 22, aim: true },
   };
 
   B.abilityFor = function (type, ranks) {
     const spec = B.abilities[type];
     if (!spec) return null;
+    if (spec.always) return spec;
     if (((ranks && ranks[spec.path]) || 0) < spec.tier) return null;
     return spec;
   };

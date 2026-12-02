@@ -2,7 +2,7 @@
 // Maps are 800×1140 paintings drawn into the 400×570 world.
 // Sprites are 3× cut-outs drawn at the manifest's logical size and anchor.
 (function (root) {
-  const VERSION = "2026-12-01d";
+  const VERSION = "2026-12-02b";
   const SHOW = 1.18;
   const SPRITES = {
     trooper: { w: 31.0, h: 42.0, ax: 0.382, ay: 0.944 },
@@ -16,6 +16,9 @@
     flame: { w: 40, h: 44, ax: 0.45, ay: 0.94 },
     tent: { w: 40, h: 44, ax: 0.45, ay: 0.94 },
     gunner: { w: 40, h: 44, ax: 0.45, ay: 0.94 },
+    doc: { w: 40, h: 44, ax: 0.45, ay: 0.94 },
+    mines: { w: 40, h: 44, ax: 0.45, ay: 0.94 },
+    radio: { w: 40, h: 44, ax: 0.45, ay: 0.94 },
     grunt: { w: 29.7, h: 38.0, ax: 0.455, ay: 0.939 },
     dash: { w: 31.3, h: 31.7, ax: 0.734, ay: 0.926 },
     brute: { w: 41.3, h: 44.3, ax: 0.456, ay: 0.947 },
@@ -48,6 +51,9 @@
     flame: { neck: 0.34, head: 1.35, body: 0.85 },
     tent: { neck: 0.34, head: 1.35, body: 0.85 },
     gunner: { neck: 0.34, head: 1.35, body: 0.85 },
+    doc: { neck: 0.34, head: 1.35, body: 0.85 },
+    mines: { neck: 0.34, head: 1.35, body: 0.85 },
+    radio: { neck: 0.34, head: 1.35, body: 0.85 },
     tread: { neck: 0.32, head: 1.32, body: 1 },
   };
 

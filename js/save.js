@@ -41,6 +41,7 @@
       if (!this.data.challenges) this.data.challenges = {};
       if (!Array.isArray(this.data.unlockedTowers)) this.data.unlockedTowers = this.legacyUnlocks();
       if (!Array.isArray(this.data.seenFoes)) this.data.seenFoes = [];
+      if (!Array.isArray(this.data.seenTips)) this.data.seenTips = [];
       if (!this.data.achievements || typeof this.data.achievements !== "object") this.data.achievements = {};
       if (!this.data.campaign || typeof this.data.campaign !== "object") this.data.campaign = { done: {} };
       if (!this.data.campaign.done) this.data.campaign.done = {};

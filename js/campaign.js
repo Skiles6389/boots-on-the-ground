@@ -50,11 +50,11 @@
     },
     {
       id: "m3", act: 1, name: "Dust Detail", map: "cactus", rounds: 14,
-      twist: "Only rifles, the Longshot, and the mortar.",
-      towers: ["trooper", "longshot", "mortar"], cash: 280, lives: 22, livesGoal: 8, star: "trio",
+      twist: "Rifles, the Longshot, the mortar, and a medic who does not shoot.",
+      towers: ["trooper", "longshot", "mortar", "doc"], cash: 280, lives: 22, livesGoal: 8, star: "trio",
       goal: "Use all three kits.",
       brief: [
-        { who: "moss", line: "Desert Outpost. The fancy guns stayed on the ship. Rifles, a long eye, and a tube." },
+        { who: "moss", line: "Desert Outpost. Rifles, a long eye, a tube, and a medic who keeps his hands off the trigger." },
         { who: "kip", line: "I named the tube Margaret. Moss says that is not regulation." },
       ],
       debrief: [

@@ -17,13 +17,16 @@
     if (portrait) {
       // Shop bar is about a third slimmer than the old 40% footer.
       // Selecting a tower grows it just enough for three 40px path buttons.
-      const shop = Math.round(Math.min(252, Math.max(210, vh * 0.28)));
+      const rows = Math.ceil(((B.towerOrder && B.towerOrder.length) || 11) / 6);
+      const shopFloor = rows >= 3 ? 268 : 210;
+      const shopCap = rows >= 3 ? 312 : 252;
+      const shop = Math.round(Math.min(shopCap, Math.max(shopFloor, vh * (rows >= 3 ? 0.34 : 0.28))));
       const upgrade = 232;
       footerH = inspecting ? Math.max(shop, upgrade) : shop;
       const minMap = 230;
       if (headerH + footerH > vh - minMap) footerH = Math.max(176, vh - headerH - minMap);
     } else {
-      sideW = Math.round(Math.min(210, Math.max(186, vw * 0.24)));
+      sideW = Math.round(Math.min(228, Math.max(200, vw * 0.26)));
       if (sideW > vw - 240) sideW = Math.max(160, vw - 240);
     }
     const mapBox = {
@@ -527,6 +530,8 @@
     spawnPoof(tower.x, tower.y, 0.7, false);
     floater(tower.x, tower.y - 20, "+" + B.moneyText(pay, true), "#fff6d0", 0.8);
     state.towers = state.towers.filter((t) => t.id !== tower.id);
+    if (state.mines) state.mines = state.mines.filter((m) => m.owner !== tower.id);
+    if (state.strikeAim === tower.id) state.strikeAim = null;
     state.selectedId = null;
     audio.play("sell");
   }
@@ -1014,13 +1019,25 @@
     return true;
   }
 
+  function foggyRange(tower, stats) {
+    if (!(state.mission && state.mission.fog)) return stats.range;
+    if (stats.detect || stats.detectAura) return stats.range;
+    for (let i = 0; i < state.towers.length; i++) {
+      const other = state.towers[i];
+      if (other === tower) continue;
+      const os = B.statsFor(other.type, other.ranks);
+      if (!os.spot) continue;
+      if (Math.hypot(other.x - tower.x, other.y - tower.y) <= (os.range || 0)) return stats.range;
+    }
+    return stats.range * 0.62;
+  }
+
   function acquire(tower, stats, enemies) {
     let best = null;
     let bestScore = null;
     for (const enemy of enemies) {
       if (!canTarget(tower, stats, enemy)) continue;
-      const fog = state.mission && state.mission.fog && !(stats.detect || stats.detectAura);
-      const reach = fog ? stats.range * 0.62 : stats.range;
+      const reach = foggyRange(tower, stats);
       const d = Math.hypot(enemy.x - tower.x, enemy.y - tower.y);
       if (d > reach) continue;
       const score = targetScore(tower, enemy);
@@ -1054,7 +1071,8 @@
     let rate = 1;
     let damage = 1;
     for (const other of state.towers) {
-      if (other === tower || other.type !== "tent") continue;
+      if (other === tower) continue;
+      if (other.type !== "tent" && other.type !== "doc" && other.type !== "radio") continue;
       const os = B.statsFor(other.type, other.ranks);
       if (Math.hypot(other.x - tower.x, other.y - tower.y) > (os.range || 0)) continue;
       if (os.aid) rate = Math.max(rate, os.aid);
@@ -1260,11 +1278,132 @@
     tower.cooldown = 1 / (stats.rate * haste);
   }
 
+  function jarTower(tower, seconds) {
+    tower.cooldown += seconds;
+    tower.stunned = Math.max(tower.stunned || 0, seconds);
+  }
+
+  function tendWounds(tower, stats, dt) {
+    const mend = (stats.mend || 0.8) * dt;
+    for (let i = 0; i < state.towers.length; i++) {
+      const other = state.towers[i];
+      if (other === tower) continue;
+      if (Math.hypot(other.x - tower.x, other.y - tower.y) > (stats.range || 0)) continue;
+      if (other.suppress > 0) other.suppress = Math.max(0, other.suppress - mend);
+      if (other.stunned > 0) {
+        other.stunned = Math.max(0, other.stunned - mend);
+        other.cooldown = Math.max(0, other.cooldown - mend);
+        if (other.stunned === 0 && other.suppress === 0) floater(other.x, other.y - 28, "UP", "#d8ffc4", 0.45);
+      }
+    }
+  }
+
+  function layMines(tower, stats, dt) {
+    tower.mineCd = (tower.mineCd == null ? 0.8 : tower.mineCd) - dt;
+    if (tower.mineCd > 0) return;
+    tower.mineCd = stats.mineEvery || 2.5;
+    if (!state.mines) state.mines = [];
+    let owned = 0;
+    for (let i = 0; i < state.mines.length; i++) if (state.mines[i].owner === tower.id) owned += 1;
+    if (owned >= (stats.mineCap || 4)) return;
+    const lanes = B.routes ? B.routes.length : 1;
+    let best = null;
+    for (let lane = 0; lane < lanes; lane++) {
+      const route = B.routeFor(lane);
+      for (let d = 16; d < route.total - 10; d += 14) {
+        const p = B.pointAt(d, lane);
+        if (Math.hypot(p.x - tower.x, p.y - tower.y) > (stats.range || 0)) continue;
+        let crowded = false;
+        for (let i = 0; i < state.mines.length; i++) {
+          if (Math.hypot(state.mines[i].x - p.x, state.mines[i].y - p.y) < 24) crowded = true;
+        }
+        if (crowded) continue;
+        const score = -Math.hypot(p.x - tower.x, p.y - tower.y);
+        if (!best || score > best.score) best = { x: p.x, y: p.y, score: score };
+      }
+    }
+    if (!best) return;
+    state.mines.push({
+      x: best.x,
+      y: best.y,
+      owner: tower.id,
+      damage: stats.damage || 7,
+      splash: stats.splash || 30,
+      armorBite: stats.armorBite || 0,
+    });
+  }
+
+  function stepMines() {
+    if (!state.mines || !state.mines.length) return;
+    const keep = [];
+    for (let i = 0; i < state.mines.length; i++) {
+      const mine = state.mines[i];
+      let boom = false;
+      for (let e = 0; e < state.enemies.length; e++) {
+        const enemy = state.enemies[e];
+        if (enemy.dead || enemy.air || enemy.airborne) continue;
+        if (Math.hypot(enemy.x - mine.x, enemy.y - mine.y) < 16) {
+          boom = true;
+          break;
+        }
+      }
+      if (boom) splashDamage(mine.x, mine.y, mine.splash, mine.damage, mine.armorBite, null, mine.owner);
+      else keep.push(mine);
+    }
+    state.mines = keep;
+  }
+
+  function callStrike(tower, x, y) {
+    const stats = B.statsFor(tower.type, tower.ranks);
+    const spec = B.abilityFor(tower.type, tower.ranks);
+    tower.abilityCd = (stats.strikeCd || (spec && spec.cd) || 22);
+    splashDamage(x, y, stats.splash || 34, stats.strikeDmg || 16, stats.armorBite || 0.15, null, tower.id);
+    floater(x, y - 30, "STRIKE", "#ffe56a", 0.9);
+    state.shake = Math.max(state.shake, 4);
+  }
+
+  function noteTips() {
+    const save = root.BOTGSave;
+    if (!save || !B.towers) return;
+    save.ensure();
+    if (!Array.isArray(save.data.seenTips)) save.data.seenTips = [];
+    const xp = playerXp();
+    const order = B.towerOrder || [];
+    for (let i = 0; i < order.length; i++) {
+      const type = order[i];
+      const def = B.towers[type];
+      if (!def || !def.tip) continue;
+      if (save.data.seenTips.indexOf(type) >= 0) continue;
+      if (!(B.towerUnlocked && B.towerUnlocked(type, xp))) continue;
+      save.data.seenTips.push(type);
+      save.save();
+      showBanner("New kit", def.tip[0], def.tip[1], "intro");
+      announce(def.tip[0] + ". " + def.tip[1]);
+      return;
+    }
+  }
+
   function useAbility() {
     const tower = selectedTower();
     if (!tower || !B.abilityFor) return;
     const spec = B.abilityFor(tower.type, tower.ranks);
     if (!spec) return;
+    if (spec.aim) {
+      if (state.strikeAim === tower.id) {
+        state.strikeAim = null;
+        return;
+      }
+      if ((tower.abilityCd || 0) > 0) {
+        toast(Math.ceil(tower.abilityCd) + "s");
+        audio.play("deny");
+        return;
+      }
+      state.strikeAim = tower.id;
+      state.selectedId = tower.id;
+      toast("Tap the target.");
+      audio.play("ui");
+      return;
+    }
     if ((tower.abilityCd || 0) > 0) {
       toast(Math.ceil(tower.abilityCd) + "s");
       audio.play("deny");
@@ -1308,6 +1447,21 @@
         en.hobble = Math.max(en.hobble || 0, 2.5);
       });
       spawnPoof(tower.x, tower.y, 1.4, true);
+    } else if (spec.id === "revive") {
+      state.towers.forEach(function (t) {
+        if (Math.hypot(t.x - tower.x, t.y - tower.y) > (stats.range || 90) + 8) return;
+        t.suppress = 0;
+        t.stunned = 0;
+        t.cooldown = Math.min(t.cooldown || 0, 0.15);
+      });
+      floater(tower.x, tower.y - 28, "REVIVE", "#d8ffc4", 1);
+    } else if (spec.id === "detonate") {
+      const mines = state.mines || [];
+      state.mines = mines.filter(function (mine) {
+        if (mine.owner !== tower.id) return true;
+        splashDamage(mine.x, mine.y, mine.splash, mine.damage, mine.armorBite, null, tower.id);
+        return false;
+      });
     } else if (spec.id === "triage") {
       state.towers.forEach(function (t) {
         if (Math.hypot(t.x - tower.x, t.y - tower.y) <= (stats.range || 90) + 16) t.buff = 4;
@@ -1391,17 +1545,27 @@
       tower.buff = Math.max(0, (tower.buff || 0) - dt);
       if (tower.rocketCd) tower.rocketCd = Math.max(0, tower.rocketCd - dt);
       const stats = B.statsFor(tower.type, tower.ranks);
-      if (tower.broken) {
+      if (tower.stunned > 0) tower.stunned = Math.max(0, tower.stunned - dt);
+      if (tower.broken || tower.stunned > 0) {
         tower.aim = tower.idleAim;
         continue;
       }
-      if ((stats.role === "engineer" || stats.role === "tent") && !(stats.rate > 0)) {
+      if (stats.role === "doc") {
+        tendWounds(tower, stats, dt);
+        tower.aim = tower.idleAim;
+        continue;
+      }
+      if (stats.role === "mines") {
+        layMines(tower, stats, dt);
+        tower.aim = tower.idleAim;
+        continue;
+      }
+      if (stats.role === "radio" || ((stats.role === "engineer" || stats.role === "tent") && !(stats.rate > 0))) {
         tower.aim = tower.idleAim;
         continue;
       }
       let target = enemies.find((e) => e.id === tower.targetId) || null;
-      const foggy = state.mission && state.mission.fog && !(stats.detect || stats.detectAura);
-      const gunReach = foggy ? stats.range * 0.62 : stats.range;
+      const gunReach = foggyRange(tower, stats);
       if (target && Math.hypot(target.x - tower.x, target.y - tower.y) > gunReach) target = null;
       if (!target) target = acquire(tower, stats, enemies);
       tower.targetId = target ? target.id : null;
@@ -1635,7 +1799,7 @@
         if (enemy.stunCd <= 0) {
           enemy.stunCd = 5.4;
           for (const tower of state.towers) {
-            if (Math.hypot(tower.x - enemy.x, tower.y - enemy.y) < 108) tower.cooldown += 0.75;
+            if (Math.hypot(tower.x - enemy.x, tower.y - enemy.y) < 108) jarTower(tower, 0.75);
           }
           floater(enemy.x, enemy.y - 30, "SHELL", "#ffb4a0", 0.6);
           audio.play("mortar");
@@ -1653,7 +1817,7 @@
           enemy.stage = 2;
           floater(enemy.x, enemy.y - 32, "CORE", "#ffb4a0", 1);
           for (const tower of state.towers) {
-            if (Math.hypot(tower.x - enemy.x, tower.y - enemy.y) < 120) tower.cooldown += 1.05;
+            if (Math.hypot(tower.x - enemy.x, tower.y - enemy.y) < 120) jarTower(tower, 1.05);
           }
           state.shake = Math.max(state.shake, 6);
           audio.play("cannon");
@@ -1671,7 +1835,7 @@
           enemy.stunCd = 4.2;
           state.shake = Math.max(state.shake, 6);
           for (const tower of state.towers) {
-            if (Math.hypot(tower.x - enemy.x, tower.y - enemy.y) < 120) tower.cooldown += 1.3;
+            if (Math.hypot(tower.x - enemy.x, tower.y - enemy.y) < 120) jarTower(tower, 1.3);
           }
           floater(enemy.x, enemy.y - 28, "BOOM", "#ffb4a0", 0.7);
           audio.play("cannon");
@@ -1692,6 +1856,7 @@
       return;
     }
     state.enemies = state.enemies.filter((e) => !e.dead || e.dying > 0);
+    stepMines();
     stepConvoy(dt);
     const laneClear = state.enemies.every((e) => e.dead);
 
@@ -1708,6 +1873,7 @@
         }
         if (state.rewarded >= 50) grantAchievement("endless-50");
       }
+      noteTips();
       state.waveActive = false;
       if (purse) {
         let supply = 0;
@@ -2047,6 +2213,12 @@
 
   function mapTap(p) {
     if (state.screen !== "play" || !inMap(p)) return;
+    if (state.strikeAim) {
+      const tower = state.towers.find((t) => t.id === state.strikeAim);
+      state.strikeAim = null;
+      if (tower && (tower.abilityCd || 0) <= 0) callStrike(tower, p.x, p.y);
+      return;
+    }
     const tower = towerAt(p);
     if (state.placing) {
       if (tower) {
@@ -2354,6 +2526,7 @@
     announce(dailySpec
       ? "Today's orders. " + diff.name + ". " + dailySpec.mod.blurb
       : map.name + ", " + diff.name + ". Plant a Trooper on the glowing mark, then start round 1.");
+    noteTips();
     resize();
   }
 
