@@ -12,6 +12,9 @@
     night: { cloth: "#2c3c2e", clothDk: "#182018", helm: "#243028", belt: "#8a7048" },
     sand: { cloth: "#b59262", clothDk: "#7a5e3c", helm: "#8d6a42", belt: "#5c4030" },
     dress: { cloth: "#3a5278", clothDk: "#24344e", helm: "#2c4060", belt: "#e2c56a" },
+    moss: { cloth: "#4e5c32", clothDk: "#2e3a20", helm: "#3e4a28", belt: "#e2c56a" },
+    kip: { cloth: "#5c6a3c", clothDk: "#3c4a28", helm: "#6a5a38", belt: "#8a9a6a" },
+    legend: { cloth: "#5a6840", clothDk: "#3a4428", helm: "#c6a25c", belt: "#b4232c" },
   };
 
   function palFor(team, role, skinId) {

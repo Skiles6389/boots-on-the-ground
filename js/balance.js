@@ -696,6 +696,21 @@
         boss: true,
         ironclad: true,
       },
+      voss: {
+        name: "Legate Voss",
+        hp: 480,
+        speed: 22,
+        cash: 160,
+        armor: 0.18,
+        leak: 8,
+        radius: 18,
+        scale: 1.2,
+        vehicle: true,
+        boss: true,
+        calls: 7,
+        callEvery: 4.4,
+        voss: true,
+      },
     },
 
     // Thirty rounds. Early files are slow and spaced. Each new trick
@@ -1378,6 +1393,9 @@
     { id: "night", name: "Night drill", cost: 25, blurb: "Darker cloth for the late rounds." },
     { id: "sand", name: "Desert tan", cost: 30, blurb: "Tan cloth for the dry maps." },
     { id: "dress", name: "Dress blue", cost: 40, blurb: "Blue jackets for the review." },
+    { id: "moss", name: "Moss's scarf", cost: 0, campaign: "m5", blurb: "A brass whistle and a greener scarf. From the beach." },
+    { id: "kip", name: "Kip's cans", cost: 0, campaign: "m10", blurb: "A headset that only receives good news." },
+    { id: "legend", name: "Shore legend", cost: 0, campaign: "m15", blurb: "The jacket they issue when Voss stops talking." },
   ];
 
   B.medalPay = { easy: 12, medium: 20, hard: 32 };

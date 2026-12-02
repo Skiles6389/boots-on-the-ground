@@ -42,6 +42,8 @@
       if (!Array.isArray(this.data.unlockedTowers)) this.data.unlockedTowers = this.legacyUnlocks();
       if (!Array.isArray(this.data.seenFoes)) this.data.seenFoes = [];
       if (!this.data.achievements || typeof this.data.achievements !== "object") this.data.achievements = {};
+      if (!this.data.campaign || typeof this.data.campaign !== "object") this.data.campaign = { done: {} };
+      if (!this.data.campaign.done) this.data.campaign.done = {};
       if (!this.data.daily || typeof this.data.daily !== "object") {
         this.data.daily = { streak: 0, last: "", bestRound: 0, bestLives: 0, today: "", todayRound: 0, todayWon: false };
       }
@@ -77,6 +79,36 @@
       m.best[d] = Math.max(m.best[d] || 0, round || 0);
       if ((round || 0) >= 50) m.endless = true;
       this.save();
+    },
+
+    recordMission(id, stars, lives) {
+      this.ensure();
+      const prev = this.data.campaign.done[id] || { stars: 0, lives: 0 };
+      this.data.campaign.done[id] = {
+        stars: Math.max(prev.stars || 0, stars || 0),
+        lives: Math.max(prev.lives || 0, lives || 0),
+      };
+      const kits = (root.BOTG_BALANCE && root.BOTG_BALANCE.kits) || [];
+      for (let i = 0; i < kits.length; i++) {
+        if (kits[i].campaign === id && (stars || 0) > 0) this.own(kits[i].id);
+      }
+      this.save();
+    },
+
+    missionOpen(index) {
+      this.ensure();
+      if (index <= 0) return true;
+      const list = (root.BOTGCampaign && root.BOTGCampaign.missions) || [];
+      const prev = list[index - 1];
+      if (!prev) return true;
+      const row = this.data.campaign.done[prev.id];
+      return !!(row && row.stars > 0);
+    },
+
+    missionStars(id) {
+      this.ensure();
+      const row = this.data.campaign.done[id];
+      return row ? row.stars || 0 : 0;
     },
 
     grantAchievement(id, xp) {
