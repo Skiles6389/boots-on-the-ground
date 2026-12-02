@@ -427,6 +427,40 @@
       ctx.fillRect(-2, 2, 8, 2);
       ctx.restore();
       blob(ctx, -9, -10, 3.2, 4, "#6a5434", 0.4);
+    } else if (!enemy && role === "doc") {
+      person(ctx, pal, false, ph * 0.4, { hat: "m1", head: 6.6 });
+      ctx.fillStyle = "#f4efe2";
+      ctx.fillRect(-9, -16, 7, 6);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-9, -16, 7, 6);
+      ctx.strokeStyle = "#2f6a32";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-5.5, -15);
+      ctx.lineTo(-5.5, -11);
+      ctx.moveTo(-7.4, -13);
+      ctx.lineTo(-3.6, -13);
+      ctx.stroke();
+      blob(ctx, 8, -8, 3.2, 2.4, "#c6a56a", 0.2);
+    } else if (!enemy && role === "mines") {
+      person(ctx, pal, false, ph * 0.5, { hat: "m1", head: 6.4 });
+      blob(ctx, 10, -10, 3.4, 2.2, "#5c6a3c", 0);
+      ctx.strokeStyle = "#e2c56a";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(10, -10, 2.2, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (!enemy && role === "radio") {
+      person(ctx, pal, false, ph * 0.35, { hat: "m1", head: 6.4 });
+      blob(ctx, -9, -12, 4, 5, "#4a5434", 0);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-9, -16);
+      ctx.lineTo(-9, -24);
+      ctx.stroke();
+      blob(ctx, 8, -18, 2.2, 1.6, "#2a2420", 0);
     } else if (!enemy && role === "chopper") {
       shadow(ctx, 11);
       blob(ctx, 0, -4, 10, 2.6, "#6a5434", 0);

@@ -129,6 +129,9 @@
     tent: "#e7d7b4",
     flame: "#f6c49a",
     gunner: "#d9c48a",
+    doc: "#d7efc4",
+    mines: "#e4d2a4",
+    radio: "#d4e4c8",
   };
 
   function drawLock(ctx, x, y, s) {
@@ -4143,6 +4146,26 @@
         });
       });
     }
+    (state.mines || []).forEach((mine) => {
+      items.push({
+        y: mine.y,
+        draw: () => {
+          ctx.fillStyle = "#3e4a28";
+          ctx.beginPath();
+          ctx.ellipse(mine.x, mine.y + 1, 7, 3.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#6a7a42";
+          ctx.beginPath();
+          ctx.ellipse(mine.x, mine.y - 1, 6, 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#e2c56a";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.ellipse(mine.x, mine.y - 1, 3.2, 1.6, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        },
+      });
+    });
     if (state.convoy && state.convoy.alive) {
       const c = state.convoy;
       items.push({ y: c.y, draw: () => drawConvoy(ctx, c) });
@@ -4306,6 +4329,27 @@
       }
     }
 
+    if (state.strikeAim && state.pointer && state.pointer.insideMap) {
+      const px = state.pointer.x;
+      const py = state.pointer.y;
+      ctx.save();
+      ctx.strokeStyle = "#ffe56a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 16, 0, Math.PI * 2);
+      ctx.moveTo(px - 22, py);
+      ctx.lineTo(px - 8, py);
+      ctx.moveTo(px + 8, py);
+      ctx.lineTo(px + 22, py);
+      ctx.moveTo(px, py - 22);
+      ctx.lineTo(px, py - 8);
+      ctx.moveTo(px, py + 8);
+      ctx.lineTo(px, py + 22);
+      ctx.stroke();
+      ctx.restore();
+      ctx.textAlign = "center";
+      label(ctx, "STRIKE", px, py - 28, 12, "#ffe56a", INK, 3);
+    }
     state.shots.forEach((s) => drawShot(ctx, s));
     state.effects.forEach((fx) => drawEffect(ctx, fx));
     state.enemies.forEach((e) => { if (!e.dead) drawHp(ctx, e); });
@@ -4346,7 +4390,7 @@
       w: w,
       h: h,
       label: spec.name,
-      sub: ready ? "Tap to use" : Math.ceil(cd) + "s",
+      sub: state.strikeAim === tower.id ? "Tap the lane" : (ready ? "Tap to use" : Math.ceil(cd) + "s"),
       labelSize: 16,
       subSize: 11,
       ink: "#3a2208",
