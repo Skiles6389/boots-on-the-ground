@@ -1,2 +1,4 @@
 .DS_Store
 _site/
+tools/sim/last-run.json
+tools/sim/nightly-report.md
