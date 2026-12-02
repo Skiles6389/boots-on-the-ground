@@ -131,6 +131,7 @@ function bestSpot(type, range) {
 }
 
 function spend(mode, onlyType) {
+  const onlyBranch = global.ONLY_BRANCH || "";
   const B = global.BOTG_BALANCE;
   const bot = global.BOTG;
   const s = bot.state;
@@ -162,6 +163,7 @@ function spend(mode, onlyType) {
       const paths = (B.towers[tower.type].paths || []);
       for (let p = 0; p < paths.length; p++) {
         const pathDef = paths[p];
+        if (onlyBranch && pathDef.id !== onlyBranch) continue;
         const cur = (tower.ranks && tower.ranks[pathDef.id]) || 0;
         if (cur >= pathDef.tiers.length) continue;
         const need = cur >= 3 ? 2 : 1;
@@ -218,6 +220,7 @@ const onlyMap = arg("--map");
 const onlyDiff = arg("--diff");
 const onlyTower = arg("--only");
 const onlyMode = arg("--mode");
+global.ONLY_BRANCH = arg("--branch");
 const modes = onlyMode ? [onlyMode] : onlyTower ? ["upgrade", "plain"] : ["upgrade", "plain", "mixed"];
 const maps = onlyMap ? [onlyMap] : MAPS;
 const diffs = onlyDiff ? [onlyDiff] : DIFFS;

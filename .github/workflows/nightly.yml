@@ -1,0 +1,50 @@
+# One free-tier job. 08:00 UTC is 3:00am America/New_York in standard time
+# and 4:00am during daylight time. workflow_dispatch runs it by hand.
+name: Nightly self-test
+
+on:
+  schedule:
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: nightly-self-test
+  cancel-in-progress: true
+
+jobs:
+  self-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Balance, campaign, solos, and assets
+        run: node tools/sim/nightly.js
+
+      - name: Playwright
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pw
+          npm install --prefix /tmp/pw --no-save --no-package-lock playwright@1.49.1
+          cd /tmp/pw && npx playwright install --with-deps chromium
+
+      - name: Smoke
+        env:
+          NODE_PATH: /tmp/pw/node_modules
+        run: node tools/smoke/smoke.js
+
+      - name: Open or update the nightly issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/smoke/file-issue.sh
