@@ -1215,6 +1215,12 @@
     }
   }
 
+  function reachOf(state, type, ranks) {
+    const stats = B.statsFor(type, ranks || 0);
+    if (state.mission && state.mission.fog && !(stats.detect || stats.detectAura)) return stats.range * 0.62;
+    return stats.range;
+  }
+
   function drawRange(ctx, x, y, r, ok) {
     ctx.save();
     ctx.beginPath();
@@ -1548,7 +1554,56 @@
   }
 
   function drawIronclad(ctx, e, time) {
-    bossRig(ctx, e, time, { scale: 1.25, w: 46, body: 38, barrel: 34, gun: 8, plates: e.phase < 1 });
+    bossRig(ctx, e, time, { scale: 1.25, w: 46, body: 38, barrel: 34, gun: 8, plates: (e.stage || 0) < 1 });
+  }
+
+  function drawVoss(ctx, e) {
+    bossRig(ctx, e, 0, { scale: 0.95, w: 34, body: 26, cab: true, barrel: 18, gun: 4 });
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(e.angle || 0);
+    ctx.strokeStyle = (e.stage || 0) < 1 ? "#2a2420" : "#c6a25c";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(4, -16);
+    ctx.lineTo(4, -34);
+    ctx.stroke();
+    ctx.fillStyle = "#b4232c";
+    ctx.beginPath();
+    ctx.arc(4, -36, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawConvoy(ctx, c) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    const ang = 0;
+    ctx.rotate(ang);
+    ctx.fillStyle = "rgba(20,16,12,0.28)";
+    ctx.beginPath();
+    ctx.ellipse(0, 10, 18, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    fillRound(ctx, -16, -8, 34, 16, 4, "#5c6a3c");
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = INK;
+    strokeRound(ctx, -16, -8, 34, 16, 4);
+    ctx.fillStyle = "#e2c56a";
+    ctx.fillRect(-14, -2, 30, 3);
+    fillRound(ctx, 8, -16, 12, 10, 3, "#efe6c8");
+    ctx.lineWidth = 2;
+    strokeRound(ctx, 8, -16, 12, 10, 3);
+    ctx.fillStyle = "#2a2420";
+    ctx.beginPath();
+    ctx.arc(-8, 8, 4, 0, Math.PI * 2);
+    ctx.arc(12, 8, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    const pct = Math.max(0, c.hp / (c.max || 1));
+    ctx.fillStyle = "rgba(20,16,12,0.55)";
+    ctx.fillRect(c.x - 16, c.y - 28, 32, 4);
+    ctx.fillStyle = pct > 0.5 ? "#7dce4a" : "#e05040";
+    ctx.fillRect(c.x - 16, c.y - 28, 32 * pct, 4);
   }
 
   function drawTank(ctx, e, time) {
@@ -2059,7 +2114,7 @@
   function composition(wave) {
     const counts = {};
     wave.groups.forEach((g) => { counts[g.type] = (counts[g.type] || 0) + g.count; });
-    const order = ["grunt", "scout", "dash", "moto", "outrider", "heavy", "plate", "brute", "riot", "bulwark", "vex", "medic", "sneak", "camo", "marksman", "para", "stick", "jeep", "halftrack", "gnat", "blimp", "tank", "ram", "ironjaw"];
+    const order = ["grunt", "scout", "dash", "moto", "outrider", "heavy", "plate", "brute", "riot", "bulwark", "vex", "medic", "sneak", "camo", "marksman", "sniper", "sapper", "smoke", "para", "stick", "jeep", "halftrack", "gnat", "blimp", "tank", "ram", "ironjaw", "warden", "siege", "ironclad", "voss"];
     return order.filter((t) => counts[t]).map((t) => ({ type: t, count: counts[t] }));
   }
 
@@ -2166,7 +2221,7 @@
     label(ctx, shown, cashX + 30, py + pillH / 2 + 1, cashSize, INK, null, 0);
 
     pill(roundX, roundW);
-    const n = B.waves.length;
+    const n = (state.missionWaves && state.missionWaves.length) || B.waves.length;
     let num = "1/" + n;
     if (state.waveActive) num = state.started + "/" + n;
     else if (state.rewarded >= n && state.started > 0) num = "WIN";
@@ -2194,9 +2249,15 @@
     });
   }
 
+  function waveList(state) {
+    return state.missionWaves || B.waves;
+  }
+
   function nextWaveIndex(state) {
-    if (state.started >= B.waves.length && !state.waveActive) return -1;
-    if (state.waveActive) return Math.min(B.waves.length - 1, state.started - 1);
+    const list = waveList(state);
+    if (state.freeplay) return state.waveActive ? state.started - 1 : state.started;
+    if (state.started >= list.length && !state.waveActive) return -1;
+    if (state.waveActive) return Math.min(list.length - 1, state.started - 1);
     return state.started;
   }
 
@@ -2262,8 +2323,10 @@
       drawWrapped(ctx, def.blurb, tx, rect.y + (rect.h < 56 ? 24 : 30), maxW, 12, lines);
     } else {
       const idx = nextWaveIndex(state);
-      const wave = idx >= 0 ? B.waves[idx] : null;
+      const list = waveList(state);
+      const wave = idx >= 0 && idx < list.length ? list[idx] : null;
       let heading = (B.map.name || "The lane") + " is quiet";
+      if (!wave && state.freeplay && state.waveActive) heading = "Freeplay " + state.started;
       if (wave) {
         heading = state.placedCount === 0
           ? "First, pick a soldier"
@@ -2305,7 +2368,8 @@
   }
 
   function drawStartButtons(ctx, state, m) {
-    const canSend = state.started < B.waves.length;
+    const list = waveList(state);
+    const canSend = state.freeplay || state.started < list.length;
     const early = state.waveActive && canSend;
     let startLabel = "HOLDING";
     let startSub = "Lane is live";
@@ -2315,7 +2379,10 @@
     let lip = "#8d867c";
     if (!state.waveActive && canSend) {
       startLabel = "START ROUND";
-      startSub = "Round " + (state.started + 1) + "   +" + B.moneyText(B.dollars(B.waves[state.started].reward), true);
+      const upcoming = list[state.started];
+      startSub = state.freeplay || !upcoming
+        ? "Round " + (state.started + 1)
+        : "Round " + (state.started + 1) + "   +" + B.moneyText(B.dollars(upcoming.reward || 0), true);
       disabled = false;
       top = "#d5d6a0";
       bot = "#5c7a3a";
@@ -2653,6 +2720,23 @@
     const show = selected && !state.placing;
     const m = metrics(L, show);
     drawInfo(ctx, state, m.info, show ? selected : null);
+    if (show && selected.broken) {
+      uiButton(ctx, state, {
+        id: "repair",
+        x: m.cards.x,
+        y: m.cards.y,
+        w: m.cards.w,
+        h: Math.min(64, m.cards.h),
+        label: "Repair the gun",
+        sub: B.moneyText(B.pay(selected.repairCost || 90)),
+        labelSize: 16,
+        fillTop: "#ffe08a",
+        fillBot: "#f0b429",
+        lip: "#a86a08",
+        action: () => root.BOTG.repairTower(),
+      });
+      return;
+    }
     if (show && m.pathsOnly) drawUpgradeBar(ctx, state, selected, m);
     else drawStartButtons(ctx, state, m);
     if (show) drawUpgrade(ctx, state, selected, m.cards, m.pathsOnly);
@@ -2714,6 +2798,331 @@
     ctx.restore();
   }
 
+  function drawCast(ctx, who, x, y, w, h) {
+    const foe = who === "voss";
+    ctx.save();
+    fillRound(ctx, x, y, w, h, 10, foe ? "#3a3034" : "#efe6c8");
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = INK;
+    strokeRound(ctx, x, y, w, h, 10);
+    ctx.beginPath();
+    ctx.rect(x + 2, y + 2, w - 4, h - 4);
+    ctx.clip();
+    ctx.translate(x + w / 2, y + h - 2);
+    const sc = Math.min(w / 48, h / 58);
+    ctx.scale(sc, sc);
+    const cloth = who === "voss" ? "#6e7270" : who === "kip" ? "#6a7a48" : "#4e5c32";
+    const helm = who === "voss" ? "#241810" : who === "kip" ? "#6a5a38" : "#3a4428";
+    fillRound(ctx, -13, -26, 26, 20, 7, cloth);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = INK;
+    strokeRound(ctx, -13, -26, 26, 20, 7);
+    if (foe) {
+      ctx.fillStyle = "#b4232c";
+      ctx.fillRect(-12, -22, 24, 4);
+    }
+    ctx.beginPath();
+    ctx.ellipse(0, -38, 11, 10, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#efc39a";
+    ctx.fill();
+    ctx.stroke();
+    fillRound(ctx, -12, -50, 24, 9, 3, helm);
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(-4, -38, 1.3, 0, Math.PI * 2);
+    ctx.arc(4, -38, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    if (who === "moss") {
+      ctx.strokeStyle = "#a84848";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(5, -44);
+      ctx.lineTo(8, -34);
+      ctx.stroke();
+      ctx.fillStyle = "#e2c56a";
+      ctx.fillRect(-3, -20, 6, 3);
+    } else if (who === "kip") {
+      ctx.strokeStyle = "#241810";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -38, 12, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.stroke();
+      ctx.fillStyle = "#241810";
+      ctx.fillRect(9, -42, 4, 7);
+    } else {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(1, -33, 4, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawTalk(ctx, lines, x, y, w, rowH) {
+    const Camp = root.BOTGCampaign;
+    const cast = (Camp && Camp.cast) || {};
+    lines.forEach(function (row, i) {
+      const yy = y + i * rowH;
+      const face = Math.min(52, rowH - 6);
+      drawCast(ctx, row.who, x, yy, face, face);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      label(ctx, cast[row.who] || row.who, x + face + 8, yy + 1, 12, "#8a5a18", null, 0);
+      font(ctx, 13);
+      ctx.fillStyle = INK;
+      drawWrapped(ctx, row.line, x + face + 8, yy + 16, w - face - 12, 15, 2);
+    });
+  }
+
+  function missionRows() {
+    const Camp = root.BOTGCampaign;
+    const list = (Camp && Camp.missions) || [];
+    const acts = (Camp && Camp.acts) || [];
+    const rows = [];
+    let last = 0;
+    list.forEach(function (m, index) {
+      if (m.act !== last) {
+        const act = acts.filter(function (a) { return a.id === m.act; })[0];
+        rows.push({ kind: "act", act: act || { id: m.act, name: "Act " + m.act, blurb: "" } });
+        last = m.act;
+      }
+      rows.push({ kind: "mission", mission: m, index: index });
+    });
+    return rows;
+  }
+
+  function drawCampaign(ctx, state, L) {
+    const g = ctx.createLinearGradient(0, 0, 0, L.vh);
+    g.addColorStop(0, "#a8b0a4");
+    g.addColorStop(0.45, "#d8d2c0");
+    g.addColorStop(1, "#4a5a38");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, L.vw, L.vh);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    label(ctx, "CAMPAIGN", L.vw / 2, 26, L.portrait ? 26 : 22, "#ffe56a", "#2a3420", 5);
+    font(ctx, 12);
+    ctx.fillStyle = "#3a3420";
+    ctx.fillText("Fifteen orders. The Iron Legion.", L.vw / 2, 50);
+    const backH = 48;
+    const backY = L.vh - backH - 8;
+    const top = 66;
+    const viewH = Math.max(40, backY - 8 - top);
+    const rows = missionRows();
+    const gap = 6;
+    const heights = rows.map(function (r) { return r.kind === "act" ? 28 : 76; });
+    let total = 0;
+    heights.forEach(function (h, i) { total += h + (i ? gap : 0); });
+    const maxScroll = Math.max(0, total - viewH);
+    state.campaignScroll = Math.max(0, Math.min(maxScroll, state.campaignScroll || 0));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, L.vw, viewH);
+    ctx.clip();
+    let y = top - state.campaignScroll;
+    const Save = root.BOTGSave;
+    rows.forEach(function (row, i) {
+      const h = heights[i];
+      if (y + h >= top - 4 && y <= top + viewH + 4) {
+        if (row.kind === "act") {
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          label(ctx, "ACT " + row.act.id + "  " + row.act.name.toUpperCase(), 18, y + 14, 13, "#fff6d0", INK, 3);
+        } else {
+          const m = row.mission;
+          const open = Save ? Save.missionOpen(row.index) : row.index === 0;
+          const stars = Save ? Save.missionStars(m.id) : 0;
+          const map = B.maps[m.map];
+          fillRound(ctx, 14, y, L.vw - 28, h, 14, open ? "#fff6df" : "#e7e0d4");
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = INK;
+          strokeRound(ctx, 14, y, L.vw - 28, h, 14);
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          label(ctx, m.name, 28, y + 18, 16, open ? INK : "#6a645c", null, 0);
+          drawStars(ctx, L.vw - 78, y + 18, open ? stars : 0);
+          font(ctx, 12);
+          ctx.fillStyle = open ? "#5c4630" : "#8a847c";
+          ctx.textAlign = "left";
+          const where = (map && map.name) || m.map;
+          ctx.fillText(where + "  ·  " + m.rounds + " rounds", 28, y + 38);
+          font(ctx, 12);
+          ctx.fillStyle = open ? "#3a3428" : "#8a847c";
+          drawWrapped(ctx, m.twist, 28, y + 48, L.vw - 64, 14, 1);
+          if (!open) drawLock(ctx, L.vw - 36, y + 48, 16);
+          if (open) {
+            state.hotspots.push({
+              id: "mission-" + m.id,
+              x: 14,
+              y: y,
+              w: L.vw - 28,
+              h: h,
+              action: function () { root.BOTG.openBrief(m.id); },
+            });
+          }
+        }
+      }
+      y += h + gap;
+    });
+    ctx.restore();
+    uiButton(ctx, state, {
+      id: "campaign-back",
+      x: 12,
+      y: backY,
+      w: L.vw - 24,
+      h: backH,
+      label: "Back",
+      labelSize: 16,
+      fillTop: "#fff8e4",
+      fillBot: "#f0ddb0",
+      lip: "#8a6840",
+      ink: INK,
+      stroke: false,
+      action: function () { root.BOTG.title(); },
+    });
+  }
+
+  function drawOrders(ctx, state, L, m, lines, won) {
+    const map = B.maps[m.map];
+    const short = L.vh < 520;
+    ctx.fillStyle = "#c4bba6";
+    ctx.fillRect(0, 0, L.vw, L.vh);
+    const pad = 12;
+    const btnH = short ? 44 : 48;
+    const btnY = L.vh - btnH - 10;
+    fillRound(ctx, pad, 10, L.vw - pad * 2, btnY - 18, 16, "#fff6df");
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = INK;
+    strokeRound(ctx, pad, 10, L.vw - pad * 2, btnY - 18, 16);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const kicker = won == null ? "ACT " + m.act + "  ·  ORDERS" : (won ? "LANE HOLDS" : "THE LANE BROKE");
+    label(ctx, kicker, L.vw / 2, 28, 12, "#8a5a18", null, 0);
+    label(ctx, m.name, L.vw / 2, short ? 50 : 56, short ? 22 : 26, INK, null, 0);
+    font(ctx, 13);
+    ctx.fillStyle = "#5c4630";
+    ctx.fillText(((map && map.name) || m.map) + "  ·  " + m.rounds + " rounds", L.vw / 2, short ? 72 : 82);
+    const boxY = short ? 84 : 98;
+    const boxH = short ? 40 : 48;
+    fillRound(ctx, pad + 10, boxY, L.vw - (pad + 10) * 2, boxH, 10, "#f3ead4");
+    ctx.lineWidth = 2;
+    strokeRound(ctx, pad + 10, boxY, L.vw - (pad + 10) * 2, boxH, 10);
+    font(ctx, short ? 12 : 13);
+    ctx.fillStyle = INK;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    drawWrapped(ctx, m.twist, L.vw / 2, boxY + (short ? 6 : 8), L.vw - 64, 15, 2);
+    const talkY = boxY + boxH + 10;
+    const room = btnY - 28 - talkY - (short ? 78 : 96);
+    const rowH = Math.max(44, Math.min(short ? 52 : 64, Math.floor(room / Math.max(1, lines.length))));
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    drawTalk(ctx, lines, pad + 16, talkY, L.vw - pad * 2 - 28, rowH);
+    const starY = talkY + lines.length * rowH + 8;
+    const Save = root.BOTGSave;
+    const have = won == null ? (Save ? Save.missionStars(m.id) : 0) : (state.debrief ? state.debrief.stars : 0);
+    drawStars(ctx, L.vw / 2 - 26, starY + 8, have);
+    font(ctx, 11);
+    ctx.fillStyle = "#5c4630";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const goalLives = m.livesGoal || 1;
+    const third = m.goal || "The extra order.";
+    ctx.fillText("Win  ·  " + goalLives + "+ lives", L.vw / 2, starY + 20);
+    drawWrapped(ctx, third, L.vw / 2, starY + 34, L.vw - 72, 13, 2);
+    if (won == null) {
+      const kit = (B.kits || []).filter(function (k) { return k.campaign === m.id; })[0];
+      const pay = (m.xp || 0) + " xp" + (kit ? "  ·  " + kit.name : "");
+      ctx.fillText("First clear  ·  " + pay, L.vw / 2, starY + 64);
+    } else if (state.debrief) {
+      const extra = won ? (state.debrief.xp ? "+" + state.debrief.xp + " xp  ·  " : "") : "";
+      ctx.fillText(extra + state.debrief.lives + " lives  ·  " + (state.debrief.leaked || 0) + " through", L.vw / 2, starY + 64);
+    }
+  }
+
+  function drawBrief(ctx, state, L) {
+    const Camp = root.BOTGCampaign;
+    const m = Camp && Camp.byId(state.briefId);
+    if (!m) return;
+    const short = L.vh < 520;
+    const btnH = short ? 44 : 48;
+    const btnY = L.vh - btnH - 10;
+    drawOrders(ctx, state, L, m, m.brief || [], null);
+    const gap = 8;
+    const backW = 88;
+    uiButton(ctx, state, {
+      id: "brief-back",
+      x: 12,
+      y: btnY,
+      w: backW,
+      h: btnH,
+      label: "Map",
+      labelSize: 16,
+      fillTop: "#fff8e4",
+      fillBot: "#f0ddb0",
+      lip: "#8a6840",
+      ink: INK,
+      stroke: false,
+      action: function () { root.BOTG.openCampaign(); },
+    });
+    uiButton(ctx, state, {
+      id: "brief-fight",
+      x: 12 + backW + gap,
+      y: btnY,
+      w: L.vw - 24 - backW - gap,
+      h: btnH,
+      label: "FIGHT",
+      labelSize: 20,
+      fillTop: "#d5d6a0",
+      fillBot: "#5c7a3a",
+      lip: "#2c3c22",
+      action: function () { root.BOTG.startMission(m.id); },
+    });
+  }
+
+  function drawDebrief(ctx, state, L) {
+    const card = state.debrief;
+    if (!card || !card.mission) return;
+    const m = card.mission;
+    const lines = card.won ? (m.debrief || []) : (m.fail || m.debrief || []);
+    const short = L.vh < 520;
+    const btnH = short ? 44 : 48;
+    const btnY = L.vh - btnH - 10;
+    drawOrders(ctx, state, L, m, lines, !!card.won);
+    const gap = 8;
+    const backW = 88;
+    uiButton(ctx, state, {
+      id: "debrief-map",
+      x: 12,
+      y: btnY,
+      w: backW,
+      h: btnH,
+      label: "Map",
+      labelSize: 16,
+      fillTop: "#fff8e4",
+      fillBot: "#f0ddb0",
+      lip: "#8a6840",
+      ink: INK,
+      stroke: false,
+      action: function () { root.BOTG.openCampaign(); },
+    });
+    uiButton(ctx, state, {
+      id: "debrief-next",
+      x: 12 + backW + gap,
+      y: btnY,
+      w: L.vw - 24 - backW - gap,
+      h: btnH,
+      label: card.won ? "Next order" : "Try again",
+      labelSize: 18,
+      fillTop: card.won ? "#d5d6a0" : "#ffe08a",
+      fillBot: card.won ? "#5c7a3a" : "#f0b429",
+      lip: card.won ? "#2c3c22" : "#a86a08",
+      ink: card.won ? "#fff6d0" : INK,
+      action: function () { card.won ? root.BOTG.nextMission() : root.BOTG.retryMission(); },
+    });
+  }
+
   function drawTitle(ctx, state, L) {
     const g = ctx.createLinearGradient(0, 0, 0, L.vh);
     g.addColorStop(0, "#a8b0a4");
@@ -2758,10 +3167,14 @@
       ["Plant beside the road, never on it.", "Longshots crack armor. Gatlings own a corner.", "Tap a soldier to buy a chevron."].forEach((t, i) => {
         ctx.fillText(t, L.vw / 2, cardY + 54 + i * 18);
       });
+      const audioY = L.vh - 44;
+      const armoryY = audioY - 50;
+      const campY = armoryY - 52;
+      const playY = Math.min(cardY + 158, campY - 54);
       uiButton(ctx, state, {
         id: "play",
         x: L.vw / 2 - 120,
-        y: cardY + 158,
+        y: playY,
         w: 240,
         h: 48,
         label: "PLAY",
@@ -2773,9 +3186,24 @@
         action: () => root.BOTG.openMaps(),
       });
       uiButton(ctx, state, {
+        id: "campaign",
+        x: 16,
+        y: campY,
+        w: L.vw - 32,
+        h: 48,
+        label: "Campaign",
+        labelSize: 18,
+        fillTop: "#fff6df",
+        fillBot: "#e7d3a4",
+        lip: "#8a6840",
+        ink: INK,
+        stroke: false,
+        action: () => root.BOTG.openCampaign(),
+      });
+      uiButton(ctx, state, {
         id: "armory",
         x: L.vw / 2 - 100,
-        y: cardY + 214,
+        y: armoryY,
         w: 200,
         h: 44,
         label: "Armory",
@@ -2787,7 +3215,7 @@
         stroke: false,
         action: () => root.BOTG.openArmory(),
       });
-      drawAudioRow(ctx, state, 16, Math.min(cardY + 268, L.vh - 46), L.vw - 32, 36);
+      drawAudioRow(ctx, state, 16, audioY, L.vw - 32, 36);
     } else {
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
@@ -2799,22 +3227,37 @@
       uiButton(ctx, state, {
         id: "play",
         x: L.vw - 250,
-        y: L.vh * 0.38,
+        y: L.vh * 0.28,
         w: 210,
-        h: 64,
+        h: 56,
         label: "PLAY",
-        labelSize: 26,
+        labelSize: 24,
         fillTop: "#d5d6a0",
         fillBot: "#5c7a3a",
         lip: "#2c3c22",
         pulse: true,
         action: () => root.BOTG.openMaps(),
       });
+      uiButton(ctx, state, {
+        id: "campaign",
+        x: L.vw - 250,
+        y: L.vh * 0.28 + 64,
+        w: 210,
+        h: 48,
+        label: "Campaign",
+        labelSize: 18,
+        fillTop: "#fff6df",
+        fillBot: "#e7d3a4",
+        lip: "#8a6840",
+        ink: INK,
+        stroke: false,
+        action: () => root.BOTG.openCampaign(),
+      });
       font(ctx, 14);
       ctx.fillStyle = INK;
       ctx.textAlign = "left";
       ["Plant beside the road.", "Longshots crack armor.", "Gatlings own a corner."].forEach((t, i) => {
-        ctx.fillText(t, L.vw - 250, L.vh * 0.38 + 78 + i * 18);
+        ctx.fillText(t, 28, 188 + i * 18);
       });
       uiButton(ctx, state, {
         id: "armory",
@@ -3479,7 +3922,10 @@
     ctx.textBaseline = "middle";
     label(ctx, "ARMORY", L.vw / 2, L.portrait ? 28 : 20, L.portrait ? 28 : 22, "#ffe56a", "#2a3420", 6);
     label(ctx, purse + (purse === 1 ? " medal" : " medals"), L.vw / 2, L.portrait ? 56 : 44, 16, "#3a2208", "#fff6d0", 3);
-    const kits = B.kits || [];
+    const kits = (B.kits || []).filter(function (kit) {
+      if (!kit.campaign) return true;
+      return Save && Save.owns(kit.id);
+    });
     const top = L.portrait ? 78 : 62;
     const backH = 44;
     const backY = L.vh - backH - 8;
@@ -3631,7 +4077,7 @@
     const tw = ctx.measureText(text).width + 14;
     let x;
     let y;
-    if (state.screen === "title" || state.screen === "maps" || state.screen === "armory" || state.screen === "win" || state.screen === "lose") {
+    if (state.screen === "title" || state.screen === "maps" || state.screen === "armory" || state.screen === "campaign" || state.screen === "brief" || state.screen === "debrief" || state.screen === "win" || state.screen === "lose") {
       x = L.vw - tw - 8;
       y = 6;
     } else {
@@ -3664,15 +4110,14 @@
     drawChevrons(ctx, state);
 
     if (state.ghost) {
-      const stats = B.statsFor(state.ghost.type, 0);
-      drawRange(ctx, state.ghost.x, state.ghost.y, stats.range, state.ghost.valid);
+      drawRange(ctx, state.ghost.x, state.ghost.y, reachOf(state, state.ghost.type, 0), state.ghost.valid);
     } else if (state.screen === "play") {
       const selected = state.towers.find((t) => t.id === state.selectedId);
       if (selected && !state.placing) {
-        drawRange(ctx, selected.x, selected.y, B.statsFor(selected.type, selected.ranks).range, true);
+        drawRange(ctx, selected.x, selected.y, reachOf(state, selected.type, selected.ranks), true);
       } else if (state.hoverTowerId && !state.placing) {
         const hov = state.towers.find((t) => t.id === state.hoverTowerId);
-        if (hov) drawRange(ctx, hov.x, hov.y, B.statsFor(hov.type, hov.ranks).range, true);
+        if (hov) drawRange(ctx, hov.x, hov.y, reachOf(state, hov.type, hov.ranks), true);
       }
     }
 
@@ -3697,6 +4142,10 @@
           draw: () => (tree.style === "cactus" ? drawCactus(ctx, tree, state.time) : tree.style === "pine" ? drawPine(ctx, tree) : drawTree(ctx, tree, state.time)),
         });
       });
+    }
+    if (state.convoy && state.convoy.alive) {
+      const c = state.convoy;
+      items.push({ y: c.y, draw: () => drawConvoy(ctx, c) });
     }
     state.towers.forEach((tower) => {
       items.push({
@@ -3736,6 +4185,10 @@
             badge: B.statsFor(tower.type, tower.ranks).badge,
             idle: !tower.targetId,
           });
+          if (tower.broken) {
+            ctx.textAlign = "center";
+            label(ctx, "FIX", tower.x, tower.y - 46, 12, "#ffd0d0", INK, 3);
+          }
         },
       });
     });
@@ -3760,6 +4213,7 @@
           else if (e.type === "warden") drawWarden(ctx, e, state.time);
           else if (e.type === "siege") drawSiege(ctx, e, state.time);
           else if (e.type === "ironclad") drawIronclad(ctx, e, state.time);
+          else if (e.type === "voss") drawVoss(ctx, e);
           else if (e.type === "tank" || e.type === "ironjaw") drawTank(ctx, e, state.time);
           else if (e.type === "ram") drawRam(ctx, e, state.time);
           else if (e.type === "blimp") drawBlimp(ctx, e, state.time);
@@ -3985,6 +4439,17 @@
     if (state.screen === "title") {
       drawTitle(ctx, state, L);
       drawBuild(ctx, state, L);
+    } else if (state.screen === "campaign") {
+      drawCampaign(ctx, state, L);
+      if (state.toast) drawToast(ctx, state, L);
+      drawBuild(ctx, state, L);
+    } else if (state.screen === "brief") {
+      drawBrief(ctx, state, L);
+      if (state.toast) drawToast(ctx, state, L);
+      drawBuild(ctx, state, L);
+    } else if (state.screen === "debrief") {
+      drawDebrief(ctx, state, L);
+      drawBuild(ctx, state, L);
     } else if (state.screen === "maps") {
       drawMaps(ctx, state, L);
       if (state.toast) drawToast(ctx, state, L);
@@ -4020,6 +4485,30 @@
       ctx.restore();
 
       if (state.screen === "play") {
+        if (state.mission && state.mission.fog) {
+          ctx.save();
+          ctx.fillStyle = "rgba(28, 36, 58, 0.28)";
+          ctx.fillRect(L.mapBox.x, L.mapBox.y, L.mapBox.w, L.mapBox.h);
+          ctx.restore();
+        }
+        if (state.mission && (state.mission.fog || state.mission.escort || state.sendClock != null || state.mission.noIncome)) {
+          const bits = [];
+          if (state.mission.fog) bits.push("FOG");
+          if (state.mission.escort && state.convoy) bits.push("TRUCK " + Math.max(0, Math.ceil(state.convoy.hp)));
+          if (state.mission.noIncome) bits.push("NO PAY");
+          if (state.sendClock != null) bits.push("NEXT " + Math.max(0, Math.ceil(state.sendClock)) + "s");
+          if (bits.length) {
+            font(ctx, 12);
+            const chip = bits.join("  ·  ");
+            const tw = ctx.measureText(chip).width + 16;
+            const cx = L.mapBox.x + 8;
+            const cy = L.mapBox.y + L.mapBox.h - 28;
+            fillRound(ctx, cx, cy, Math.min(tw, L.mapBox.w - 16), 20, 8, "rgba(20,16,12,0.78)");
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            label(ctx, chip, cx + 8, cy + 10, 12, "#fff6d0", null, 0);
+          }
+        }
         if (state.hurt > 0) {
           ctx.save();
           ctx.beginPath();

@@ -288,6 +288,8 @@
   }
 
   function towerOpen(type) {
+    if (state.mission && state.mission.repair === type) return true;
+    if (state.mission && state.mission.towers) return state.mission.towers.indexOf(type) >= 0;
     if (unlockAll()) return true;
     if (state.daily && state.daily.mod) {
       const mod = state.daily.mod;
@@ -302,6 +304,7 @@
   }
 
   function lockReason(type) {
+    if (state.mission && state.mission.towers && state.mission.towers.indexOf(type) < 0) return "Not on this order.";
     if (state.daily && state.daily.mod) {
       const mod = state.daily.mod;
       if ((mod.ban && mod.ban.indexOf(type) >= 0) || (mod.towers && mod.towers.indexOf(type) < 0)) {
@@ -346,6 +349,9 @@
       if (Math.hypot(x - t.x, y - t.y) < map.towerGap) {
         return { ok: false, reason: "Too close to a soldier." };
       }
+    }
+    if (state.mission && state.mission.cap && state.towers.length >= state.mission.cap) {
+      return { ok: false, reason: "This order allows " + state.mission.cap + " guns." };
     }
     const cost = B.pay(B.towers[type].cost);
     if (state.cash < cost) return { ok: false, reason: "Need " + B.moneyText(cost) + "." };
@@ -403,6 +409,7 @@
   }
 
   function place(x, y, type) {
+    if (!canPlace(x, y, type).ok) return false;
     const def = B.towers[type];
     const paid = B.pay(def.cost);
     state.cash -= paid;
@@ -457,9 +464,29 @@
     return state.towers.find((t) => t.id === state.selectedId) || null;
   }
 
+  function repairTower() {
+    const tower = selectedTower();
+    if (!tower || !tower.broken) return;
+    const cost = B.pay(tower.repairCost || 90);
+    if (state.cash < cost) {
+      toast("Need " + B.moneyText(cost) + ".");
+      audio.play("deny");
+      return;
+    }
+    state.cash -= cost;
+    tower.broken = false;
+    state.repaired = true;
+    floater(tower.x, tower.y - 28, "REPAIRED", "#d8ffc4", 1);
+    audio.play("wrench");
+  }
+
   function upgrade(pathId) {
     const tower = selectedTower();
     if (!tower) return;
+    if (tower.broken) {
+      repairTower();
+      return;
+    }
     const def = B.towers[tower.type];
     if (!def.paths) return;
     const path = def.paths.find(function (p) { return p.id === pathId; });
@@ -582,12 +609,55 @@
     };
   }
 
+  function stepConvoy(dt) {
+    const c = state.convoy;
+    if (!c || !c.alive || !state.waveActive) return;
+    const route = B.routeFor(c.lane || 0);
+    if (!c.done) {
+      c.dist -= c.speed * dt;
+      if (c.dist <= 8) {
+        c.dist = 0;
+        c.done = true;
+        floater(c.x, c.y - 28, "CLEAR", "#d8ffc4", 1);
+      }
+    }
+    const p = B.pointAt(Math.max(0, c.dist), c.lane || 0);
+    c.x = p.x;
+    c.y = p.y;
+    if (c.done) return;
+    for (let i = 0; i < state.enemies.length; i++) {
+      const enemy = state.enemies[i];
+      if (enemy.dead || enemy.nipped || enemy.air) continue;
+      if (Math.hypot(enemy.x - c.x, enemy.y - c.y) < 34) {
+        enemy.nipped = true;
+        c.hp -= 12;
+        floater(c.x, c.y - 24, "HULL", "#ffd0d0", 0.6);
+        if (c.hp <= 0) {
+          c.hp = 0;
+          c.alive = false;
+          lose();
+          return;
+        }
+      }
+    }
+  }
+
+  function roundCap() {
+    return state.missionWaves ? state.missionWaves.length : B.waves.length;
+  }
+
+  function waveAt(index) {
+    const list = state.missionWaves || B.waves;
+    return list[index];
+  }
+
   function launch() {
     if (state.screen !== "play") return;
     if (state.launchLock > 0) return;
-    if (state.started >= B.waves.length && !state.freeplay) return;
+    state.sendClock = null;
+    if (state.started >= roundCap() && !state.freeplay) return;
     const early = state.waveActive;
-    const wave = state.started >= B.waves.length ? freeWave(state.started + 1) : B.waves[state.started];
+    const wave = state.started >= roundCap() ? freeWave(state.started + 1) : waveAt(state.started);
     const items = queueWave(wave);
     if (early) {
       const base = state.waveClock + 0.3;
@@ -603,7 +673,7 @@
     }
     state.started += 1;
     state.launchLock = 0.45;
-    const cap = state.freeplay ? "freeplay" : String(B.waves.length);
+    const cap = state.freeplay ? "freeplay" : String(roundCap());
     showBanner("Wave " + state.started + (state.freeplay ? "" : " of " + cap), wave.name, wave.hint, wave.boss ? "boss" : "info");
     audio.play(wave.boss ? "boss" : "wave");
     announce(`Wave ${state.started}, ${wave.name}. ${wave.hint}`);
@@ -630,9 +700,13 @@
     const pace = marchPressure();
     const mul = (state.challenge === "double" ? 2 : 1) * (relief && relief.hp ? relief.hp : 1) * pace.hp;
     const dailySpeed = state.daily && state.daily.mod && state.daily.mod.speed ? state.daily.mod.speed : 1;
-    const speedMul = (relief && relief.speed ? relief.speed : 1) * pace.speed * dailySpeed;
-    const baseHp = opt && typeof opt.hp === "number" ? opt.hp : def.hp;
-    const hp = Math.max(1, Math.round(baseHp * mul));
+    const rush = state.mission && state.mission.rush ? state.mission.rush : 1;
+    const speedMul = (relief && relief.speed ? relief.speed : 1) * pace.speed * dailySpeed * rush;
+    const explicit = opt && typeof opt.hp === "number";
+    const baseHp = explicit ? opt.hp : def.hp;
+    const bossScale = state.mission && def.boss && state.mission.boss === type ? (state.mission.bossScale || 1) : 1;
+    const bite = !explicit && !def.boss && state.mission && state.mission.bite ? state.mission.bite : 1;
+    const hp = Math.max(1, Math.round(baseHp * mul * bossScale * bite));
     const enemy = {
       id: state.nextId++,
       type,
@@ -658,9 +732,9 @@
       air: !!def.air,
       shieldHp: (def.shield ? def.shieldHp || 14 : 0) * mul,
       shieldMax: (def.shield ? def.shieldHp || 14 : 0) * mul,
-      plates: (def.plates || 0) * mul,
+      plates: (def.plates || 0) * mul * (state.mission && def.boss && state.mission.boss === type ? (state.mission.bossScale || 1) : 1),
       cab: !!def.cab,
-      phase: 0,
+      stage: 0,
       callsLeft: def.calls || 0,
       callCd: def.callEvery || 0,
       dropsLeft: def.drops || 0,
@@ -692,6 +766,11 @@
       audio.play("boss");
       state.shake = Math.max(state.shake, 7);
       announce("The Ironclad is on the lane.");
+    } else if (type === "voss") {
+      showBanner("Iron Legion", "Legate Voss", "He calls squads until the radio mast snaps. Then the car is only a car.", "boss");
+      audio.play("boss");
+      state.shake = Math.max(state.shake, 6);
+      announce("Legate Voss is on the beach.");
     } else if (type === "vex") {
       showBanner("Scowl Corps", "Captain Vex", "His shield drinks rifle fire. Shells crack it. Then he calls a squad.", "boss");
       audio.play("boss");
@@ -720,7 +799,9 @@
     enemy.dead = true;
     enemy.dying = 0.42;
     enemy.hp = 0;
-    const bounty = B.dollars(Math.max(1, Math.round(enemy.cash * ((B.difficulties[state.difficulty] || {}).cashDrop || 1))));
+    const bounty = state.mission && state.mission.noIncome
+      ? 0
+      : B.dollars(Math.max(1, Math.round(enemy.cash * ((B.difficulties[state.difficulty] || {}).cashDrop || 1))));
     state.cash += bounty;
     state.takedowns = (state.takedowns || 0) + 1;
     if (enemy.credit) {
@@ -737,6 +818,13 @@
     audio.play(boss ? "bossPoof" : "down");
     if (boss) {
       state.shake = Math.max(state.shake, state.reducedMotion ? 0 : 8);
+      if (state.mission) {
+        const route = B.routeFor(enemy.lane || 0);
+        if (route.total) {
+        state.bossDist = enemy.dist / route.total;
+        if (state.bossDist < 0.66) state.bossEarly = true;
+      }
+      }
       grantAchievement("boss-down");
       if (enemy.type === "warden") grantAchievement("warden-down");
       if (enemy.type === "siege") grantAchievement("siege-down");
@@ -931,8 +1019,10 @@
     let bestScore = null;
     for (const enemy of enemies) {
       if (!canTarget(tower, stats, enemy)) continue;
+      const fog = state.mission && state.mission.fog && !(stats.detect || stats.detectAura);
+      const reach = fog ? stats.range * 0.62 : stats.range;
       const d = Math.hypot(enemy.x - tower.x, enemy.y - tower.y);
-      if (d > stats.range) continue;
+      if (d > reach) continue;
       const score = targetScore(tower, enemy);
       if (bestScore === null || score > bestScore) {
         best = enemy;
@@ -1274,6 +1364,13 @@
   function step(dt) {
     if (state.screen !== "play") return;
     state.launchLock = Math.max(0, state.launchLock - dt);
+    if (!state.waveActive && state.sendClock != null) {
+      state.sendClock -= dt;
+      if (state.sendClock <= 0 && state.launchLock <= 0 && state.started > 0 && state.started < roundCap()) {
+        state.sendClock = null;
+        launch();
+      }
+    }
     if (state.waveActive) {
       state.waveClock += dt;
       while (state.spawnQueue.length && state.spawnQueue[0].at <= state.waveClock) {
@@ -1294,12 +1391,18 @@
       tower.buff = Math.max(0, (tower.buff || 0) - dt);
       if (tower.rocketCd) tower.rocketCd = Math.max(0, tower.rocketCd - dt);
       const stats = B.statsFor(tower.type, tower.ranks);
+      if (tower.broken) {
+        tower.aim = tower.idleAim;
+        continue;
+      }
       if ((stats.role === "engineer" || stats.role === "tent") && !(stats.rate > 0)) {
         tower.aim = tower.idleAim;
         continue;
       }
       let target = enemies.find((e) => e.id === tower.targetId) || null;
-      if (target && Math.hypot(target.x - tower.x, target.y - tower.y) > stats.range) target = null;
+      const foggy = state.mission && state.mission.fog && !(stats.detect || stats.detectAura);
+      const gunReach = foggy ? stats.range * 0.62 : stats.range;
+      if (target && Math.hypot(target.x - tower.x, target.y - tower.y) > gunReach) target = null;
       if (!target) target = acquire(tower, stats, enemies);
       tower.targetId = target ? target.id : null;
       const origin = aimOrigin(tower.x, tower.y, stats.role);
@@ -1524,7 +1627,7 @@
       if (edef.cab && enemy.cab && enemy.hp <= enemy.maxHp * 0.55) {
         enemy.cab = false;
         enemy.speed *= 1.25;
-        enemy.phase = 1;
+        enemy.stage = 1;
         floater(enemy.x, enemy.y - 28, "CAB CRACKS", "#ffe56a", 0.9);
       }
       if (edef.siege && enemy.plates > 0 && !enemy.dead) {
@@ -1540,14 +1643,14 @@
       }
       if (edef.ironclad && !enemy.dead) {
         const frac = enemy.hp / enemy.maxHp;
-        if (enemy.phase < 1 && frac <= 0.5) {
-          enemy.phase = 1;
+        if ((enemy.stage || 0) < 1 && frac <= 0.5) {
+          enemy.stage = 1;
           enemy.armor = 0.12;
           floater(enemy.x, enemy.y - 32, "GATES OPEN", "#ffe56a", 1);
           for (let i = 0; i < 4; i++) spawnEnemy("grunt", { dist: Math.max(0, enemy.dist - 28 - i * 16), lane: enemy.lane });
         }
-        if (enemy.phase < 2 && frac <= 0.25) {
-          enemy.phase = 2;
+        if ((enemy.stage || 0) < 2 && frac <= 0.25) {
+          enemy.stage = 2;
           floater(enemy.x, enemy.y - 32, "CORE", "#ffb4a0", 1);
           for (const tower of state.towers) {
             if (Math.hypot(tower.x - enemy.x, tower.y - enemy.y) < 120) tower.cooldown += 1.05;
@@ -1555,6 +1658,12 @@
           state.shake = Math.max(state.shake, 6);
           audio.play("cannon");
         }
+      }
+      if (edef.voss && (enemy.stage || 0) < 1 && enemy.hp <= enemy.maxHp * 0.45) {
+        enemy.stage = 1;
+        enemy.callsLeft = 0;
+        enemy.armor = 0;
+        floater(enemy.x, enemy.y - 32, "MAST SNAPS", "#ffe56a", 1);
       }
       if (edef.ironjaw) {
         enemy.stunCd = (enemy.stunCd == null ? 3.2 : enemy.stunCd) - dt;
@@ -1583,14 +1692,15 @@
       return;
     }
     state.enemies = state.enemies.filter((e) => !e.dead || e.dying > 0);
+    stepConvoy(dt);
     const laneClear = state.enemies.every((e) => e.dead);
 
     if (state.waveActive && state.spawnQueue.length === 0 && laneClear) {
       let purse = 0;
       while (state.rewarded < state.started) {
-        const cleared = state.rewarded < B.waves.length ? B.waves[state.rewarded] : freeWave(state.rewarded + 1);
+        const cleared = state.rewarded < roundCap() ? waveAt(state.rewarded) : freeWave(state.rewarded + 1);
         const rewardMul = (B.difficulties[state.difficulty] || {}).reward || 1;
-        purse += Math.round((cleared.reward || 0) * rewardMul);
+        if (!(state.mission && state.mission.noIncome)) purse += Math.round((cleared.reward || 0) * rewardMul);
         state.rewarded += 1;
         if (root.BOTGSave) root.BOTGSave.addXp(8);
         if (state.freeplay && root.BOTGSave && root.BOTGSave.noteRound) {
@@ -1614,7 +1724,7 @@
         }
         if (livesBack) state.lives += livesBack;
         if (supply) audio.play("wrench");
-        if (state.rewarded < B.waves.length) {
+        if (state.rewarded < roundCap()) {
           showBanner(
             "Lane clear",
             "Round " + state.rewarded + " holds",
@@ -1623,7 +1733,8 @@
           );
         }
       }
-      if (state.rewarded >= B.waves.length && !state.freeplay) win();
+      if (state.mission && state.mission.clock && state.rewarded < roundCap()) state.sendClock = state.mission.clock;
+      if (state.rewarded >= roundCap() && !state.freeplay) win();
     }
   }
 
@@ -1704,8 +1815,62 @@
     };
   }
 
+  function challengeMet(m) {
+    if (!m) return false;
+    if (m.star === "clean") return !(state.leaked > 0);
+    if (m.star === "repair") return !!state.repaired;
+    if (m.star === "sky") return state.towers.some(function (t) { return t.type === "sky" || t.type === "chopper"; });
+    if (m.star === "longshot") return state.towers.some(function (t) { return t.type === "longshot"; });
+    if (m.star === "glass") {
+      return state.towers.some(function (t) {
+        const st = B.statsFor(t.type, t.ranks);
+        return !!(st.detect || st.detectAura);
+      });
+    }
+    if (m.star === "trio") return ["trooper", "longshot", "mortar"].every(function (t) { return (state.usedTypes || {})[t]; });
+    if (m.star === "built") return state.towers.length >= 4;
+    if (m.star === "convoy") return !!(state.convoy && state.convoy.alive && state.convoy.hp >= state.convoy.max * 0.5);
+    if (m.star === "boss") return !!state.bossEarly;
+    if (m.star === "stingy") return (state.leaked || 0) <= (m.leakMax == null ? 2 : m.leakMax);
+    if (m.star === "full") return state.towers.length >= (m.cap || 6);
+    if (m.star === "gatling") return state.towers.some(function (t) { return t.type === "gatling"; });
+    return false;
+  }
+
+  function finishMission(won) {
+    const m = state.mission;
+    let stars = 0;
+    if (won) {
+      stars = 1;
+      if (state.lives >= (m.livesGoal || 1)) stars = 2;
+      if (stars >= 2 && challengeMet(m)) stars = 3;
+    }
+    if (root.BOTGSave && root.BOTGSave.recordMission) {
+      const first = root.BOTGSave.missionStars(m.id) === 0;
+      root.BOTGSave.recordMission(m.id, stars, state.lives);
+      if (won && first && m.xp) root.BOTGSave.addXp(m.xp);
+    }
+    state.screen = "debrief";
+    state.debrief = {
+      won: !!won,
+      stars: stars,
+      mission: m,
+      lives: state.lives,
+      leaked: state.leaked || 0,
+      xp: won ? m.xp || 0 : 0,
+    };
+    state.auto = false;
+    state.speedOverride = 0;
+    audio.play(won ? "win" : "lose");
+    announce(won ? m.name + " holds." : m.name + " broke.");
+  }
+
   function lose() {
     if (state.screen !== "play") return;
+    if (state.mission) {
+      finishMission(false);
+      return;
+    }
     state.screen = "lose";
     state.auto = false;
     state.speedOverride = 0;
@@ -1719,6 +1884,10 @@
 
   function win() {
     if (state.screen !== "play") return;
+    if (state.mission) {
+      finishMission(true);
+      return;
+    }
     state.screen = "win";
     state.auto = false;
     state.speedOverride = 0;
@@ -1789,7 +1958,7 @@
         }
       }
     }
-    if (!state.waveActive && state.launchLock <= 0 && state.started < B.waves.length && state.towers.length >= 2) {
+    if (!state.waveActive && state.launchLock <= 0 && state.started < roundCap() && state.towers.length >= 2) {
       launch();
     }
   }
@@ -1917,10 +2086,11 @@
   canvas.addEventListener("pointermove", (e) => {
     const p = toGame(e);
     trackPointer(p, true);
-    if ((state.screen === "maps" || state.screen === "record") && down) {
+    if ((state.screen === "maps" || state.screen === "record" || state.screen === "campaign") && down) {
       const dy = p.sy - (state._mapDragY == null ? down.sy : state._mapDragY);
       state._mapDragY = p.sy;
       if (state.screen === "record") state.recordScroll = (state.recordScroll || 0) - dy;
+      else if (state.screen === "campaign") state.campaignScroll = (state.campaignScroll || 0) - dy;
       else state.mapScroll = (state.mapScroll || 0) - dy;
     }
     updateGhost();
@@ -1950,6 +2120,11 @@
       e.preventDefault();
       return;
     }
+    if (state.screen === "campaign") {
+      state.campaignScroll = (state.campaignScroll || 0) + e.deltaY;
+      e.preventDefault();
+      return;
+    }
     if (state.screen !== "maps") return;
     state.mapScroll = (state.mapScroll || 0) + e.deltaY;
     e.preventDefault();
@@ -1973,6 +2148,14 @@
     }
     if (state.screen === "armory" && e.key === "Escape") {
       leaveArmory();
+      return;
+    }
+    if ((state.screen === "brief" || state.screen === "debrief") && e.key === "Escape") {
+      openCampaign();
+      return;
+    }
+    if (state.screen === "campaign" && e.key === "Escape") {
+      title();
       return;
     }
     if (state.screen === "maps") {
@@ -2025,20 +2208,115 @@
     audio.play("ui");
   }
 
+  function retryMission() {
+    const id = (state.mission && state.mission.id) || (state.debrief && state.debrief.mission && state.debrief.mission.id);
+    if (id) startMission(id);
+  }
+
+  function nextMission() {
+    const m = state.debrief && state.debrief.mission;
+    const list = (root.BOTGCampaign && root.BOTGCampaign.missions) || [];
+    const index = m ? list.findIndex(function (row) { return row.id === m.id; }) : -1;
+    if (index >= 0 && index + 1 < list.length && (!root.BOTGSave || root.BOTGSave.missionOpen(index + 1))) {
+      openBrief(list[index + 1].id);
+    } else {
+      openCampaign();
+    }
+  }
+
+  function openCampaign() {
+    state.screen = "campaign";
+    state.campaignScroll = state.campaignScroll || 0;
+    announce("The campaign. Fifteen orders against the Iron Legion.");
+    resize();
+  }
+
+  function openBrief(id) {
+    const list = (root.BOTGCampaign && root.BOTGCampaign.missions) || [];
+    const index = list.findIndex(function (m) { return m.id === id; });
+    if (index < 0) return;
+    if (root.BOTGSave && !root.BOTGSave.missionOpen(index)) {
+      toast("Finish the order before this one.");
+      audio.play("deny");
+      return;
+    }
+    state.screen = "brief";
+    state.briefId = id;
+    announce(list[index].name + ". " + list[index].twist);
+    resize();
+  }
+
+  function findPlant(type, x0, y0) {
+    if (canPlace(x0, y0, type).ok) return { x: x0, y: y0 };
+    for (let r = 18; r <= 140; r += 18) {
+      for (let a = 0; a < 10; a++) {
+        const x = x0 + Math.cos(a * 0.628) * r;
+        const y = y0 + Math.sin(a * 0.628) * r;
+        if (canPlace(x, y, type).ok) return { x: x, y: y };
+      }
+    }
+    return null;
+  }
+
+  function placeBroken(x, y, type) {
+    state.cash += B.pay(B.towers[type].cost);
+    const spot = findPlant(type, x, y);
+    if (!spot) {
+      state.cash -= B.pay(B.towers[type].cost);
+      return;
+    }
+    place(spot.x, spot.y, type);
+    const tower = state.towers[state.towers.length - 1];
+    if (tower && tower.type === type) {
+      tower.broken = true;
+      tower.repairCost = 90;
+    }
+  }
+
+  function startMission(id) {
+    const m = root.BOTGCampaign && root.BOTGCampaign.byId(id);
+    if (!m) return;
+    const list = root.BOTGCampaign.missions;
+    const index = list.findIndex(function (row) { return row.id === id; });
+    if (root.BOTGSave && !root.BOTGSave.missionOpen(index)) return;
+    startGame(m.map, null, { campaign: true });
+    state.mission = m;
+    state.missionWaves = root.BOTGCampaign.wavesFor(m);
+    state.coach = false;
+    state.lives = m.lives;
+    state.cash = B.dollars(m.cash);
+    state.repaired = false;
+    state.bossEarly = false;
+    state.sendClock = null;
+    state.usedTypes = {};
+    if (m.repair) {
+      const hint = B.map.hint || { x: 160, y: 180 };
+      placeBroken(hint.x + 28, hint.y - 36, m.repair);
+    }
+    if (m.escort) {
+      const route = B.routeFor(0);
+      const dist = route.total * 0.9;
+      const p = B.pointAt(dist, 0);
+      state.convoy = { dist: dist, hp: 180, max: 180, speed: 26, lane: 0, alive: true, x: p.x, y: p.y, done: false };
+    }
+    showBanner("Orders", m.name, m.twist, "intro");
+  }
+
   function startDaily() {
     const spec = B.dailyFor(todayKey());
     startGame(spec.map, spec);
   }
 
-  function startGame(mapId, dailySpec) {
+  function startGame(mapId, dailySpec, opts) {
     const id = mapId || state.mapId || "maple";
-    if (!dailySpec && !mapOpen(id)) {
+    const campaign = !!(opts && opts.campaign);
+    if (!dailySpec && !campaign && !mapOpen(id)) {
       const need = B.maps[id] && B.maps[id].requires && B.maps[B.maps[id].requires];
       state.toast = { text: need ? "Beat " + need.name + " first." : "That map is locked.", t: 0, life: 1.8 };
       audio.play("deny");
       return;
     }
-    const diffId = dailySpec ? dailySpec.diff : ((root.BOTGSave && root.BOTGSave.data.difficulty) || state.difficulty || "medium");
+    const diffId = campaign ? "medium" : (dailySpec ? dailySpec.diff : ((root.BOTGSave && root.BOTGSave.data.difficulty) || state.difficulty || "medium"));
     const diff = B.difficulties[diffId] || B.difficulties.medium;
     const map = B.setMap(id);
     const debug = state.debug;
@@ -2049,7 +2327,7 @@
     B.costMul = diff.cost;
     state.cash = diff.cash;
     state.lives = diff.lives;
-    state.challenge = dailySpec ? "normal" : ((root.BOTGSave && root.BOTGSave.challenge()) || "normal");
+    state.challenge = (dailySpec || campaign) ? "normal" : ((root.BOTGSave && root.BOTGSave.challenge()) || "normal");
     state.freeplay = false;
     state.daily = dailySpec || null;
     if (dailySpec && dailySpec.mod && dailySpec.mod.cashMul) {
@@ -2178,6 +2456,12 @@
     pick,
     startGame,
     startDaily,
+    openCampaign,
+    openBrief,
+    startMission,
+    retryMission,
+    nextMission,
+    repairTower,
     openMaps,
     mapOpen,
     mapLock,
@@ -2233,7 +2517,7 @@
         return state.towers.length;
       },
       send() {
-        if (state.screen === "play" && !state.waveActive && state.launchLock <= 0 && state.started < B.waves.length) launch();
+        if (state.screen === "play" && !state.waveActive && state.launchLock <= 0 && state.started < roundCap()) launch();
       },
       tick(seconds) {
         let left = seconds;
