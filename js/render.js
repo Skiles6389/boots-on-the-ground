@@ -1307,8 +1307,8 @@
     const total = opt.chevrons || 0;
     if ((n < 1 && total < 1) || opt.team === "enemy") return;
     const role = opt.role || "trooper";
-    // Trooper plates already show the branch. Extra kit here would draw a second rifle.
-    if (role === "trooper") return;
+    // Branch plates already show the kit. Extra marks here would draw a second rifle.
+    if (role === "trooper" || role === "longshot") return;
     const face = Math.cos(opt.aim || 0) >= 0 ? 1 : -1;
     const top = total >= 5;
     const sash = {
@@ -1463,12 +1463,15 @@
 }
 
   function drawBranchPips(ctx, x, y, opt) {
-    if (!opt.ranks || !B.trooperLook) return;
-    const look = B.trooperLook(opt.ranks, opt.lookPath);
+    if (!opt.ranks || !B.branchLook || !B.branchKits) return;
+    const kit = B.branchKits[opt.role];
+    const look = B.branchLook(opt.role, opt.ranks, opt.lookPath);
+    if (!kit || !look) return;
     const rows = [];
-    if (look.branch !== "marksman" && (opt.ranks.marksman || 0) > 0) rows.push(["#e6c15a", opt.ranks.marksman]);
-    if (look.branch !== "fireteam" && (opt.ranks.fireteam || 0) > 0) rows.push(["#7ec8ff", opt.ranks.fireteam]);
-    if (look.branch !== "grenadier" && (opt.ranks.grenadier || 0) > 0) rows.push(["#e07a4a", opt.ranks.grenadier]);
+    kit.ids.forEach(function (id) {
+      const n = opt.ranks[id] || 0;
+      if (n > 0 && look.branch !== id) rows.push([kit.pips[id], n]);
+    });
     if (!rows.length) return;
     ctx.save();
     ctx.translate(x - 18, y - 6);
@@ -1496,18 +1499,21 @@
       era: era,
       scale: (opt.scale || 1) * (1 + pop * 0.22),
     });
-    if (player && role === "trooper" && B.trooperLook) {
-      const spec = B.trooperLook(opt.ranks, opt.lookPath);
-      drawn.look = spec.file;
-      drawn.era = spec.era;
-      drawn.lookBranch = spec.branch;
+    if (player && B.branchLook) {
+      const spec = B.branchLook(role, opt.ranks, opt.lookPath);
+      if (spec) {
+        drawn.look = spec.file;
+        drawn.era = spec.era;
+        drawn.lookBranch = spec.branch;
+      }
     }
-    if (player && role !== "trooper") drawUpgradeLook(ctx, x, y, drawn, "back");
+    const branchPlate = !!drawn.look;
+    if (player && !branchPlate) drawUpgradeLook(ctx, x, y, drawn, "back");
     const usedArt = !!(root.BOTGSoldier && root.BOTGSoldier.draw(ctx, x, y, drawn));
     const sc = opt.scale || 1;
     if (player) {
-      if (role !== "trooper") drawUpgradeLook(ctx, x, y, drawn, "front");
-      else drawBranchPips(ctx, x, y, drawn);
+      if (branchPlate) drawBranchPips(ctx, x, y, drawn);
+      else drawUpgradeLook(ctx, x, y, drawn, "front");
       if (opt.flash > 0 && root.BOTGMuzzle) {
         const tip = root.BOTGMuzzle(x, y, role, opt.aim || 0);
         const hot = (opt.chevrons || 0) >= 5 ? 1.7 : 1;
@@ -2404,12 +2410,12 @@
       const close = Math.min(40, rect.h);
       const pw = Math.max(28, Math.min(40, rect.h - 2));
       const px = rect.x + rect.w - close - pw - 6;
-      if (tower.type === "trooper" && B.trooperLook && B.trooperPlate && root.BOTGArt && root.BOTGArt.drawLook) {
+      if (B.branchLook && B.branchPlate && B.branchLook(tower.type, tower.ranks, tower.lookPath) && root.BOTGArt && root.BOTGArt.drawLook) {
         const hot = branchUnderPointer(state, tower, layout);
         const curTier = hot ? ((tower.ranks && tower.ranks[hot]) || 0) : 0;
         const file = hot
-          ? B.trooperPlate(hot, Math.min(4, curTier + (curTier < 4 ? 1 : 0)))
-          : B.trooperLook(tower.ranks, tower.lookPath).file;
+          ? B.branchPlate(tower.type, hot, Math.min(4, curTier + (curTier < 4 ? 1 : 0)))
+          : B.branchLook(tower.type, tower.ranks, tower.lookPath).file;
         const cap = hot ? (curTier >= 4 ? "MAX" : "NEXT") : "NOW";
         fillRound(ctx, px, rect.y + 1, pw, rect.h - 2, 6, "#efe6c8");
         ctx.lineWidth = 1.4;
@@ -2668,12 +2674,12 @@
       label: next ? p.name + " " + (cur + 1) : p.name + " max",
       sub: !next ? "Path finished" : capped ? "Past the 6-chevron cap" : (function () {
         let jump = "";
-        if (tower.type === "trooper" && B.trooperLook && B.trooperEraLabel) {
-          const nowLook = B.trooperLook(tower.ranks, tower.lookPath);
+        if (B.branchLook && B.branchEraLabel && B.branchLook(tower.type, tower.ranks, tower.lookPath)) {
+          const nowLook = B.branchLook(tower.type, tower.ranks, tower.lookPath);
           const nextRanks = Object.assign({}, tower.ranks);
           nextRanks[p.id] = cur + 1;
-          const soonLook = B.trooperLook(nextRanks, p.id);
-          if (soonLook.era !== nowLook.era) jump = B.trooperEraLabel[soonLook.era] + "  ·  ";
+          const soonLook = B.branchLook(tower.type, nextRanks, p.id);
+          if (soonLook.era !== nowLook.era) jump = B.branchEraLabel[soonLook.era] + "  ·  ";
         } else {
           const buyEra = B.eraFor ? B.eraFor(used + need) : "";
           const nowEra = B.eraFor ? B.eraFor(used) : "";

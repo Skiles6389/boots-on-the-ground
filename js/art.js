@@ -2,7 +2,7 @@
 // Maps are 800×1140 paintings drawn into the 400×570 world.
 // Sprites are 3× cut-outs drawn at the manifest's logical size and anchor.
 (function (root) {
-  const VERSION = "2026-12-03b";
+  const VERSION = "v2026-12-03c";
   const SHOW = 1.18;
   const SPRITES = {
     trooper: { w: 31.0, h: 42.0, ax: 0.382, ay: 0.944 },
@@ -92,6 +92,10 @@
   const TROOPER_LOOKS = ["base", "m1", "m2", "m3", "m4", "f1", "f2", "f3", "f4", "g1", "g2", "g3", "g4"].map(function (id) {
     return "trooper-" + id;
   });
+  const LONGSHOT_LOOKS = ["base", "d1", "d2", "d3", "d4", "s1", "s2", "s3", "s4", "a1", "a2", "a3", "a4"].map(function (id) {
+    return "longshot-" + id;
+  });
+  const BRANCH_LOOKS = TROOPER_LOOKS.concat(LONGSHOT_LOOKS);
 
   function eraFile(role, era) {
     return role + "-" + era;
@@ -104,22 +108,22 @@
 
   function ensureEra(role, era) {
     if (!role || !era || ERA_ROLES.indexOf(role) < 0) return;
-    if (role === "trooper") return;
+    if (role === "trooper" || role === "longshot") return;
     ensureFrame(eraFile(role, era), "eras");
   }
 
   function ensureLook(id) {
-    if (TROOPER_LOOKS.indexOf(id) < 0) return;
+    if (BRANCH_LOOKS.indexOf(id) < 0) return;
     ensureFrame(id, "looks");
   }
 
   function preloadEras() {
     const queue = [];
     ERA_ROLES.forEach(function (role) {
-      if (role === "trooper") return;
+      if (role === "trooper" || role === "longshot") return;
       ERA_IDS.forEach(function (era) { queue.push(["eras", eraFile(role, era)]); });
     });
-    TROOPER_LOOKS.forEach(function (id) { queue.push(["looks", id]); });
+    BRANCH_LOOKS.forEach(function (id) { queue.push(["looks", id]); });
     let i = 0;
     function step() {
       if (i >= queue.length) return;
@@ -325,7 +329,17 @@
     const kick = firing ? Math.min(1, flash) * 4 : 0;
     const hidden = (role === "sneak" || role === "camo") && !opt.revealed;
     const group = plated && (lookId === "trooper-f1" || lookId === "trooper-f2" || lookId === "trooper-f4");
-    const ax = group ? 0.5 : meta.ax;
+    let ax = group ? 0.5 : meta.ax;
+    let ay = meta.ay;
+    let dw = meta.w;
+    let dh = meta.h;
+    if (plated && role === "longshot") {
+      const stand = SPRITES.trooper;
+      dh = stand.h;
+      dw = stand.h * (120 / 132);
+      ax = 0.45;
+      ay = stand.ay;
+    }
     const sx = (1 + beat * 0.055) * (firing ? 0.94 : 1);
     const sy = (1 - beat * 0.045) * (1 + Math.min(0.12, flash * 0.2));
     const bob = beat * (opt.team === "enemy" ? 1.5 : 2.1);
@@ -335,7 +349,7 @@
       ctx.translate(x, y + 2);
       ctx.fillStyle = "rgba(12, 10, 8, 0.28)";
       ctx.beginPath();
-      ctx.ellipse(0, 1, Math.max(9, meta.w * 0.42), 6.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 1, Math.max(9, (plated && role === "longshot" ? dw : meta.w) * 0.42), 6.4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "rgba(12, 10, 8, 0.45)";
       ctx.beginPath();
@@ -355,7 +369,7 @@
     else if (!hidden && opt.team === "enemy" && era === "nam") tint = "rgba(48, 78, 32, 0.34)";
     else if (!hidden && opt.team === "enemy" && era === "now") tint = "rgba(150, 116, 62, 0.36)";
     else if (!hidden && opt.team === "enemy" && era === "next") tint = "rgba(12, 16, 24, 0.5)";
-    blit(ctx, img, -meta.w * ax, -meta.h * meta.ay, meta.w, meta.h, tint);
+    blit(ctx, img, -dw * ax, -dh * ay, dw, dh, tint);
     if (opt.team === "enemy" && era === "next") {
       ctx.fillStyle = "rgba(90, 220, 255, 0.9)";
       ctx.fillRect(-7, -meta.h * meta.ay * 0.62, 14, 2.2);

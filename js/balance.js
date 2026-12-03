@@ -1063,39 +1063,55 @@
     return i >= 0 && i < order.length - 1 ? order[i + 1] : null;
   };
 
-  // Trooper art follows the deepest branch, not the chevron total.
+  // Branch art follows the deepest path, not the chevron total.
   // Tier 1 stays 1944, 2 is Korea/Vietnam, 3 is modern desert, 4 is future.
-  B.trooperCodes = { marksman: "m", fireteam: "f", grenadier: "g" };
-  B.trooperEraLabel = { ww2: "1944", nam: "KOREA / VIETNAM", now: "MODERN DESERT", next: "FUTURE" };
-  B.trooperLook = function (ranks, last) {
-    const ids = ["marksman", "fireteam", "grenadier"];
+  B.branchEraLabel = { ww2: "1944", nam: "KOREA / VIETNAM", now: "MODERN DESERT", next: "FUTURE" };
+  B.branchKits = {
+    trooper: {
+      ids: ["marksman", "fireteam", "grenadier"],
+      codes: { marksman: "m", fireteam: "f", grenadier: "g" },
+      pips: { marksman: "#e6c15a", fireteam: "#7ec8ff", grenadier: "#e07a4a" },
+    },
+    longshot: {
+      ids: ["deadeye", "spotter", "antimateriel"],
+      codes: { deadeye: "d", spotter: "s", antimateriel: "a" },
+      pips: { deadeye: "#e6c15a", spotter: "#7ec8ff", antimateriel: "#c5ced6" },
+    },
+  };
+  B.branchLook = function (type, ranks, last) {
+    const kit = B.branchKits[type];
+    if (!kit) return null;
     const eraOf = ["ww2", "ww2", "nam", "now", "next"];
     let best = 0;
     let winners = [];
-    ids.forEach(function (id) {
+    kit.ids.forEach(function (id) {
       const r = (ranks && ranks[id]) || 0;
       if (r > best) {
         best = r;
         winners = [id];
       } else if (r === best && r > 0) winners.push(id);
     });
-    if (!best) return { file: "trooper-base", era: "ww2", branch: "", tier: 0 };
+    if (!best) return { file: type + "-base", era: "ww2", branch: "", tier: 0 };
     let pick = winners[0];
     if (winners.length > 1 && last && winners.indexOf(last) >= 0) pick = last;
     const tier = Math.max(0, Math.min(4, (ranks && ranks[pick]) || 0));
     return {
-      file: "trooper-" + B.trooperCodes[pick] + tier,
+      file: type + "-" + kit.codes[pick] + tier,
       era: eraOf[tier] || "ww2",
       branch: pick,
       tier: tier,
     };
   };
-  B.trooperPlate = function (pathId, tier) {
-    const code = B.trooperCodes[pathId];
+  B.branchPlate = function (type, pathId, tier) {
+    const kit = B.branchKits[type];
+    const code = kit && kit.codes[pathId];
     const n = Math.max(0, Math.min(4, tier || 0));
-    if (!code || n < 1) return "trooper-base";
-    return "trooper-" + code + n;
+    if (!code || n < 1) return type + "-base";
+    return type + "-" + code + n;
   };
+  B.trooperEraLabel = B.branchEraLabel;
+  B.trooperLook = function (ranks, last) { return B.branchLook("trooper", ranks, last); };
+  B.trooperPlate = function (pathId, tier) { return B.branchPlate("trooper", pathId, tier); };
 
   B.statsFor = function statsFor(type, rank) {
     const def = B.towers[type];

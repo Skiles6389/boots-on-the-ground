@@ -516,20 +516,20 @@
     }
     state.cash -= price;
     tower.spent = (tower.spent || 0) + price;
-    const beforeLook = tower.type === "trooper" && B.trooperLook ? B.trooperLook(tower.ranks, tower.lookPath) : null;
+    const beforeLook = B.branchLook ? B.branchLook(tower.type, tower.ranks, tower.lookPath) : null;
     tower.ranks[path.id] = cur + 1;
     tower.lookPath = path.id;
     tower.rank = B.chevronsUsed(tower.type, tower.ranks);
     tower.pop = 1;
     spawnPoof(tower.x, tower.y, 0.85, false);
-    const afterLook = beforeLook ? B.trooperLook(tower.ranks, tower.lookPath) : null;
+    const afterLook = beforeLook ? B.branchLook(tower.type, tower.ranks, tower.lookPath) : null;
     const jumped = beforeLook
       ? beforeLook.era !== afterLook.era
       : !!(B.eraFor && B.eraFor(used) !== B.eraFor(tower.rank));
     if (jumped) {
       audio.play("era");
       const title = beforeLook
-        ? (B.trooperEraLabel[afterLook.era] || "ERA UP")
+        ? (B.branchEraLabel[afterLook.era] || "ERA UP")
         : (B.eraLabel[B.eraFor(tower.rank)] || "ERA UP");
       showBanner(def.short || def.name, title, "The kit just jumped a generation.", "era");
       state.shake = Math.max(state.shake, 5);
