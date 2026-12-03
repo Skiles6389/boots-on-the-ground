@@ -1077,6 +1077,11 @@
       codes: { deadeye: "d", spotter: "s", antimateriel: "a" },
       pips: { deadeye: "#e6c15a", spotter: "#7ec8ff", antimateriel: "#c5ced6" },
     },
+    gatling: {
+      ids: ["belt", "suppress", "tracer"],
+      codes: { belt: "b", suppress: "p", tracer: "r" },
+      pips: { belt: "#e6c15a", suppress: "#d64545", tracer: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];

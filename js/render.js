@@ -1308,7 +1308,7 @@
     if ((n < 1 && total < 1) || opt.team === "enemy") return;
     const role = opt.role || "trooper";
     // Branch plates already show the kit. Extra marks here would draw a second rifle.
-    if (role === "trooper" || role === "longshot") return;
+    if (role === "trooper" || role === "longshot" || role === "gatling") return;
     const face = Math.cos(opt.aim || 0) >= 0 ? 1 : -1;
     const top = total >= 5;
     const sash = {
