@@ -1307,6 +1307,8 @@
     const total = opt.chevrons || 0;
     if ((n < 1 && total < 1) || opt.team === "enemy") return;
     const role = opt.role || "trooper";
+    // Trooper plates already show the branch. Extra kit here would draw a second rifle.
+    if (role === "trooper") return;
     const face = Math.cos(opt.aim || 0) >= 0 ? 1 : -1;
     const top = total >= 5;
     const sash = {
@@ -1460,20 +1462,52 @@
   return "ww2";
 }
 
+  function drawBranchPips(ctx, x, y, opt) {
+    if (!opt.ranks || !B.trooperLook) return;
+    const look = B.trooperLook(opt.ranks, opt.lookPath);
+    const rows = [];
+    if (look.branch !== "marksman" && (opt.ranks.marksman || 0) > 0) rows.push(["#e6c15a", opt.ranks.marksman]);
+    if (look.branch !== "fireteam" && (opt.ranks.fireteam || 0) > 0) rows.push(["#7ec8ff", opt.ranks.fireteam]);
+    if (look.branch !== "grenadier" && (opt.ranks.grenadier || 0) > 0) rows.push(["#e07a4a", opt.ranks.grenadier]);
+    if (!rows.length) return;
+    ctx.save();
+    ctx.translate(x - 18, y - 6);
+    rows.forEach(function (row, col) {
+      for (let n = 0; n < row[1]; n++) {
+        ctx.beginPath();
+        ctx.arc(-col * 5, -n * 4.2, 1.8, 0, Math.PI * 2);
+        ctx.fillStyle = row[0];
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = INK;
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
+  }
+
   function drawSoldier(ctx, x, y, opt) {
     const player = !opt.team || opt.team === "player";
+    const role = opt.role || "trooper";
     const era = opt.era || (player && B.eraFor ? B.eraFor(opt.chevrons || 0) : "ww2");
     const pop = opt.pop || 0;
     const drawn = Object.assign({}, opt, {
+      role: role,
       era: era,
       scale: (opt.scale || 1) * (1 + pop * 0.22),
     });
-    if (player) drawUpgradeLook(ctx, x, y, drawn, "back");
+    if (player && role === "trooper" && B.trooperLook) {
+      const spec = B.trooperLook(opt.ranks, opt.lookPath);
+      drawn.look = spec.file;
+      drawn.era = spec.era;
+      drawn.lookBranch = spec.branch;
+    }
+    if (player && role !== "trooper") drawUpgradeLook(ctx, x, y, drawn, "back");
     const usedArt = !!(root.BOTGSoldier && root.BOTGSoldier.draw(ctx, x, y, drawn));
-    const role = opt.role || "trooper";
     const sc = opt.scale || 1;
     if (player) {
-      drawUpgradeLook(ctx, x, y, drawn, "front");
+      if (role !== "trooper") drawUpgradeLook(ctx, x, y, drawn, "front");
+      else drawBranchPips(ctx, x, y, drawn);
       if (opt.flash > 0 && root.BOTGMuzzle) {
         const tip = root.BOTGMuzzle(x, y, role, opt.aim || 0);
         const hot = (opt.chevrons || 0) >= 5 ? 1.7 : 1;
@@ -2306,7 +2340,40 @@
     return state.started;
   }
 
-  function drawInfo(ctx, state, rect, tower) {
+  function pathButtonRects(area, n, pathsOnly) {
+    const rects = [];
+    if (!area || n < 1) return rects;
+    if (pathsOnly) {
+      const gap = 3;
+      const pathH = (area.h - gap * (n - 1)) / n;
+      for (let i = 0; i < n; i++) rects.push({ x: area.x, y: area.y + i * (pathH + gap), w: area.w, h: pathH });
+      return rects;
+    }
+    let gap = 5;
+    let sellH = 40;
+    let pathH = (area.h - sellH - gap) / n - gap;
+    if (pathH < 40) {
+      sellH = 40;
+      gap = 3;
+      pathH = (area.h - sellH - gap) / n - gap;
+    }
+    for (let i = 0; i < n; i++) rects.push({ x: area.x, y: area.y + i * (pathH + gap), w: area.w, h: pathH });
+    return rects;
+  }
+
+  function branchUnderPointer(state, tower, layout) {
+    if (!tower || !layout || !layout.cards) return "";
+    const paths = (B.towers[tower.type] && B.towers[tower.type].paths) || [];
+    const rects = pathButtonRects(layout.cards, paths.length, layout.pathsOnly);
+    const pressed = state.pressedId && String(state.pressedId).indexOf("path-") === 0 ? String(state.pressedId).slice(5) : "";
+    for (let i = 0; i < paths.length; i++) {
+      const r = rects[i];
+      if (pressed === paths[i].id || pointerHot(state, r.x, r.y, r.w, r.h)) return paths[i].id;
+    }
+    return "";
+  }
+
+  function drawInfo(ctx, state, rect, tower, layout) {
     ctx.save();
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.w, rect.h);
@@ -2334,21 +2401,37 @@
         statSize = fitSize(ctx, stat, statMax, 11);
       }
       label(ctx, stat, rect.x + portraitW + 6, statY, statSize, "#5c4630", null, 0);
-      const nowEra = B.eraFor ? B.eraFor(used) : "ww2";
-      const soon = B.eraFor ? B.eraFor(used + 1) : nowEra;
-      const toward = soon !== nowEra ? soon : (B.eraToward ? B.eraToward(used) : null);
       const close = Math.min(40, rect.h);
-      if (toward && used < 6 && root.BOTGArt && root.BOTGArt.drawEra) {
-        const pw = Math.max(28, Math.min(40, rect.h - 2));
-        const px = rect.x + rect.w - close - pw - 6;
+      const pw = Math.max(28, Math.min(40, rect.h - 2));
+      const px = rect.x + rect.w - close - pw - 6;
+      if (tower.type === "trooper" && B.trooperLook && B.trooperPlate && root.BOTGArt && root.BOTGArt.drawLook) {
+        const hot = branchUnderPointer(state, tower, layout);
+        const curTier = hot ? ((tower.ranks && tower.ranks[hot]) || 0) : 0;
+        const file = hot
+          ? B.trooperPlate(hot, Math.min(4, curTier + (curTier < 4 ? 1 : 0)))
+          : B.trooperLook(tower.ranks, tower.lookPath).file;
+        const cap = hot ? (curTier >= 4 ? "MAX" : "NEXT") : "NOW";
         fillRound(ctx, px, rect.y + 1, pw, rect.h - 2, 6, "#efe6c8");
         ctx.lineWidth = 1.4;
         ctx.strokeStyle = INK;
         strokeRound(ctx, px, rect.y + 1, pw, rect.h - 2, 6);
-        root.BOTGArt.drawEra(ctx, tower.type, toward, px + 1, rect.y + 1, pw - 2, rect.h - 4);
+        root.BOTGArt.drawLook(ctx, file, px + 1, rect.y + 1, pw - 2, rect.h - 4);
         ctx.textAlign = "center";
-        const cap = soon !== nowEra ? "NEXT" : "TO";
         label(ctx, cap, px + pw / 2, rect.y + 7, 8, "#8a5a18", null, 0);
+      } else {
+        const nowEra = B.eraFor ? B.eraFor(used) : "ww2";
+        const soon = B.eraFor ? B.eraFor(used + 1) : nowEra;
+        const toward = soon !== nowEra ? soon : (B.eraToward ? B.eraToward(used) : null);
+        if (toward && used < 6 && root.BOTGArt && root.BOTGArt.drawEra) {
+          fillRound(ctx, px, rect.y + 1, pw, rect.h - 2, 6, "#efe6c8");
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = INK;
+          strokeRound(ctx, px, rect.y + 1, pw, rect.h - 2, 6);
+          root.BOTGArt.drawEra(ctx, tower.type, toward, px + 1, rect.y + 1, pw - 2, rect.h - 4);
+          ctx.textAlign = "center";
+          const cap = soon !== nowEra ? "NEXT" : "TO";
+          label(ctx, cap, px + pw / 2, rect.y + 7, 8, "#8a5a18", null, 0);
+        }
       }
       uiButton(ctx, state, {
         id: "close",
@@ -2584,9 +2667,18 @@
       h: h,
       label: next ? p.name + " " + (cur + 1) : p.name + " max",
       sub: !next ? "Path finished" : capped ? "Past the 6-chevron cap" : (function () {
-        const buyEra = B.eraFor ? B.eraFor(used + need) : "";
-        const nowEra = B.eraFor ? B.eraFor(used) : "";
-        const jump = buyEra && buyEra !== nowEra && B.eraLabel ? B.eraLabel[buyEra] + "  ·  " : "";
+        let jump = "";
+        if (tower.type === "trooper" && B.trooperLook && B.trooperEraLabel) {
+          const nowLook = B.trooperLook(tower.ranks, tower.lookPath);
+          const nextRanks = Object.assign({}, tower.ranks);
+          nextRanks[p.id] = cur + 1;
+          const soonLook = B.trooperLook(nextRanks, p.id);
+          if (soonLook.era !== nowLook.era) jump = B.trooperEraLabel[soonLook.era] + "  ·  ";
+        } else {
+          const buyEra = B.eraFor ? B.eraFor(used + need) : "";
+          const nowEra = B.eraFor ? B.eraFor(used) : "";
+          if (buyEra && buyEra !== nowEra && B.eraLabel) jump = B.eraLabel[buyEra] + "  ·  ";
+        }
         return jump + (effect || next.name) + "  " + B.moneyText(B.pay(next.cost), w < 200) + chev;
       })(),
       labelSize: tight ? 13 : 15,
@@ -2605,14 +2697,12 @@
     const paths = def.paths || [];
     const aimNames = { first: "First", last: "Last", tough: "Toughest", near: "Nearest" };
     const n = Math.max(1, paths.length);
-    if (pathsOnly) {
-      const gap = 3;
-      const pathH = (area.h - gap * (n - 1)) / n;
-      paths.forEach(function (p, i) {
-        drawPathButton(ctx, state, tower, p, area.x, area.y + i * (pathH + gap), area.w, pathH);
-      });
-      return;
-    }
+    const rects = pathButtonRects(area, n, pathsOnly);
+    paths.forEach(function (p, i) {
+      const r = rects[i];
+      drawPathButton(ctx, state, tower, p, r.x, r.y, r.w, r.h);
+    });
+    if (pathsOnly) return;
     let gap = 5;
     let sellH = 40;
     let pathH = (area.h - sellH - gap) / n - gap;
@@ -2621,9 +2711,6 @@
       gap = 3;
       pathH = (area.h - sellH - gap) / n - gap;
     }
-    paths.forEach(function (p, i) {
-      drawPathButton(ctx, state, tower, p, area.x, area.y + i * (pathH + gap), area.w, pathH);
-    });
     const y = area.y + paths.length * (pathH + gap);
     const half = (area.w - gap) / 2;
     uiButton(ctx, state, {
@@ -2784,7 +2871,7 @@
     const selected = state.towers.find((t) => t.id === state.selectedId) || null;
     const show = selected && !state.placing;
     const m = metrics(L, show);
-    drawInfo(ctx, state, m.info, show ? selected : null);
+    drawInfo(ctx, state, m.info, show ? selected : null, show ? m : null);
     if (show && selected.broken) {
       uiButton(ctx, state, {
         id: "repair",
@@ -4268,6 +4355,7 @@
             rank: Math.min(3, B.chevronsUsed ? B.chevronsUsed(tower.type, tower.ranks) : tower.rank || 0),
             chevrons: B.chevronsUsed ? B.chevronsUsed(tower.type, tower.ranks) : (tower.rank || 0),
             ranks: tower.ranks,
+            lookPath: tower.lookPath,
             badge: B.statsFor(tower.type, tower.ranks).badge,
             idle: !tower.targetId,
           });
