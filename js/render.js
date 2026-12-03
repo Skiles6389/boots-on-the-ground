@@ -1332,6 +1332,34 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(face * (opt.scale || 1), opt.scale || 1);
+    const painted = root.BOTGArt && root.BOTGArt.hasEra && root.BOTGArt.hasEra(role, B.eraFor ? B.eraFor(total) : "ww2");
+    if (painted) {
+      if (n >= 1) {
+        ctx.fillStyle = sash;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(-8, -30, 5, 7);
+        ctx.strokeRect(-8, -30, 5, 7);
+      }
+      if (total >= 2 && total % 2 === 0) {
+        ctx.fillStyle = "#141820";
+        ctx.beginPath();
+        ctx.arc(12, -16, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = sash;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+      if (total >= 6) {
+        ctx.strokeStyle = "rgba(90, 220, 255, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, role === "chopper" ? -4 : -18, 16, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
     if (n >= 1) {
       ctx.fillStyle = sash;
       ctx.strokeStyle = INK;
@@ -1424,14 +1452,28 @@
     ctx.restore();
   }
 
+  function foeEra(round) {
+  const r = round || 1;
+  if (r >= 27) return "next";
+  if (r >= 19) return "now";
+  if (r >= 11) return "nam";
+  return "ww2";
+}
+
   function drawSoldier(ctx, x, y, opt) {
     const player = !opt.team || opt.team === "player";
-    if (player) drawUpgradeLook(ctx, x, y, opt, "back");
-    const usedArt = !!(root.BOTGSoldier && root.BOTGSoldier.draw(ctx, x, y, opt));
+    const era = opt.era || (player && B.eraFor ? B.eraFor(opt.chevrons || 0) : "ww2");
+    const pop = opt.pop || 0;
+    const drawn = Object.assign({}, opt, {
+      era: era,
+      scale: (opt.scale || 1) * (1 + pop * 0.22),
+    });
+    if (player) drawUpgradeLook(ctx, x, y, drawn, "back");
+    const usedArt = !!(root.BOTGSoldier && root.BOTGSoldier.draw(ctx, x, y, drawn));
     const role = opt.role || "trooper";
     const sc = opt.scale || 1;
     if (player) {
-      drawUpgradeLook(ctx, x, y, opt, "front");
+      drawUpgradeLook(ctx, x, y, drawn, "front");
       if (opt.flash > 0 && root.BOTGMuzzle) {
         const tip = root.BOTGMuzzle(x, y, role, opt.aim || 0);
         const hot = (opt.chevrons || 0) >= 5 ? 1.7 : 1;
@@ -2292,7 +2334,22 @@
         statSize = fitSize(ctx, stat, statMax, 11);
       }
       label(ctx, stat, rect.x + portraitW + 6, statY, statSize, "#5c4630", null, 0);
+      const nowEra = B.eraFor ? B.eraFor(used) : "ww2";
+      const soon = B.eraFor ? B.eraFor(used + 1) : nowEra;
+      const toward = soon !== nowEra ? soon : (B.eraToward ? B.eraToward(used) : null);
       const close = Math.min(40, rect.h);
+      if (toward && used < 6 && root.BOTGArt && root.BOTGArt.drawEra) {
+        const pw = Math.max(28, Math.min(40, rect.h - 2));
+        const px = rect.x + rect.w - close - pw - 6;
+        fillRound(ctx, px, rect.y + 1, pw, rect.h - 2, 6, "#efe6c8");
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = INK;
+        strokeRound(ctx, px, rect.y + 1, pw, rect.h - 2, 6);
+        root.BOTGArt.drawEra(ctx, tower.type, toward, px + 1, rect.y + 1, pw - 2, rect.h - 4);
+        ctx.textAlign = "center";
+        const cap = soon !== nowEra ? "NEXT" : "TO";
+        label(ctx, cap, px + pw / 2, rect.y + 7, 8, "#8a5a18", null, 0);
+      }
       uiButton(ctx, state, {
         id: "close",
         x: rect.x + rect.w - close - 2,
@@ -2526,7 +2583,12 @@
       w: w,
       h: h,
       label: next ? p.name + " " + (cur + 1) : p.name + " max",
-      sub: !next ? "Path finished" : capped ? "Past the 6-chevron cap" : (effect || next.name) + "  " + B.moneyText(B.pay(next.cost), w < 200) + chev,
+      sub: !next ? "Path finished" : capped ? "Past the 6-chevron cap" : (function () {
+        const buyEra = B.eraFor ? B.eraFor(used + need) : "";
+        const nowEra = B.eraFor ? B.eraFor(used) : "";
+        const jump = buyEra && buyEra !== nowEra && B.eraLabel ? B.eraLabel[buyEra] + "  ·  " : "";
+        return jump + (effect || next.name) + "  " + B.moneyText(B.pay(next.cost), w < 200) + chev;
+      })(),
       labelSize: tight ? 13 : 15,
       subSize: tight ? 11 : 12,
       fillTop: next && !capped ? "#c8f8b0" : "#efe6d2",
@@ -4200,6 +4262,7 @@
             aim: tower.aim,
             phase: tower.phase + tower.id,
             scale: 1,
+            pop: tower.pop || 0,
             flash: tower.flash,
             spin: tower.spin,
             rank: Math.min(3, B.chevronsUsed ? B.chevronsUsed(tower.type, tower.ranks) : tower.rank || 0),
@@ -4250,6 +4313,7 @@
             drawSoldier(ctx, e.x, e.y, {
               team: "enemy",
               role: role,
+              era: foeEra(state.started || 1),
               aim: e.angle,
               phase: e.phase,
               scale: illustrated ? bossScale : B.enemies[e.type].scale,
@@ -4282,6 +4346,17 @@
             ctx.fillRect(bx, by, bw, 3);
             ctx.fillStyle = "#9ec4ff";
             ctx.fillRect(bx, by, bw * (e.shieldHp / e.shieldMax), 3);
+          }
+          if (!dying) {
+            const mark = foeEra(state.started || 1);
+            if (mark !== "ww2") {
+              ctx.fillStyle = mark === "nam" ? "#4e6234" : mark === "now" ? "#c4a574" : "#141820";
+              ctx.fillRect(e.x - 6, e.y - 40, 12, 3);
+              if (mark === "next") {
+                ctx.fillStyle = "#5ad8ff";
+                ctx.fillRect(e.x - 4, e.y - 39, 8, 1.6);
+              }
+            }
           }
           if (!dying && e.flash > 0.05) {
             ctx.strokeStyle = "rgba(255,255,255," + Math.min(0.9, e.flash * 4) + ")";

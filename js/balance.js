@@ -1048,6 +1048,21 @@
 
   B.towerOrder = ["trooper", "longshot", "gatling", "flame", "mortar", "doc", "tread", "engineer", "mines", "tent", "sky", "chopper", "radio", "gunner"];
 
+  // Chevron count drives the era. Branch tier only tints a detail.
+  B.eraFor = function (chevrons) {
+    const n = chevrons || 0;
+    if (n >= 5) return "next";
+    if (n >= 3) return "now";
+    if (n >= 1) return "nam";
+    return "ww2";
+  };
+  B.eraLabel = { ww2: "WW2", nam: "JUNGLE ERA", now: "MODERN ERA", next: "FUTURE ERA" };
+  B.eraToward = function (chevrons) {
+    const order = ["ww2", "nam", "now", "next"];
+    const i = order.indexOf(B.eraFor(chevrons));
+    return i >= 0 && i < order.length - 1 ? order[i + 1] : null;
+  };
+
   B.statsFor = function statsFor(type, rank) {
     const def = B.towers[type];
     const stats = Object.assign({ name: def.name }, def.base);
