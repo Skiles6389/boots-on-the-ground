@@ -216,7 +216,7 @@
   }
 
   function showBanner(kicker, title, sub, kind) {
-    state.banner = { kicker, title, sub, t: 0, life: kind === "boss" ? 3.4 : kind === "intro" ? 4.4 : 2.8, kind: kind || "info" };
+    state.banner = { kicker, title, sub, t: 0, life: kind === "boss" ? 3.4 : kind === "intro" ? 4.4 : kind === "era" ? 2.5 : 2.8, kind: kind || "info" };
   }
 
   function invested(tower) {
@@ -518,7 +518,16 @@
     tower.spent = (tower.spent || 0) + price;
     tower.ranks[path.id] = cur + 1;
     tower.rank = B.chevronsUsed(tower.type, tower.ranks);
-    audio.play("upgrade");
+    tower.pop = 1;
+    spawnPoof(tower.x, tower.y, 0.85, false);
+    const jumped = B.eraFor && B.eraFor(used) !== B.eraFor(tower.rank);
+    if (jumped) {
+      audio.play("era");
+      showBanner(def.short || def.name, B.eraLabel[B.eraFor(tower.rank)] || "ERA UP", "The kit just jumped a generation.", "era");
+      state.shake = Math.max(state.shake, 5);
+    } else {
+      audio.play("upgrade");
+    }
     floater(tower.x, tower.y - 30, up.name, "#d8ffc4", 1);
   }
 
@@ -1539,6 +1548,7 @@
       tower.phase += dt * 4;
       tower.spin += dt * (8 + tower.rank * 4);
       tower.flash = Math.max(0, tower.flash - dt);
+      if (tower.pop > 0) tower.pop = Math.max(0, tower.pop - dt * 2.6);
       tower.suppress = Math.max(0, (tower.suppress || 0) - dt);
       tower.cooldown -= dt * (tower.suppress > 0 ? 0.45 : 1);
       tower.abilityCd = Math.max(0, (tower.abilityCd || 0) - dt);

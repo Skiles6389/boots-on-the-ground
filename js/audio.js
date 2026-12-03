@@ -165,6 +165,12 @@
           this.tone(523, 0.08, "sine", 0.06, 0);
           this.tone(784, 0.14, "sine", 0.06, 0.08);
           break;
+        case "era":
+          this.tone(392, 0.08, "sine", 0.07, 0);
+          this.tone(523, 0.1, "sine", 0.07, 0.08);
+          this.tone(784, 0.16, "triangle", 0.08, 0.16);
+          this.tone(1046, 0.18, "sine", 0.06, 0.26);
+          break;
         case "sell":
           this.tone(440, 0.1, "triangle", 0.05, 0, 260);
           break;

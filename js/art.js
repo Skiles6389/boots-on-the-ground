@@ -2,7 +2,7 @@
 // Maps are 800×1140 paintings drawn into the 400×570 world.
 // Sprites are 3× cut-outs drawn at the manifest's logical size and anchor.
 (function (root) {
-  const VERSION = "2026-12-02b";
+  const VERSION = "2026-12-03a";
   const SHOW = 1.18;
   const SPRITES = {
     trooper: { w: 31.0, h: 42.0, ax: 0.382, ay: 0.944 },
@@ -84,7 +84,38 @@
   Promise.all(jobs).then(function () {
     try { bakeSprites(); } catch (err) { /* keep the raw plates */ }
     readyFlag = true;
+    preloadEras();
   });
+
+  const ERA_ROLES = ["trooper", "longshot", "gatling", "flame", "mortar", "doc", "tread", "engineer", "mines", "tent", "sky", "chopper", "radio", "gunner"];
+  const ERA_IDS = ["ww2", "nam", "now", "next"];
+
+  function eraFile(role, era) {
+    return role + "-" + era;
+  }
+
+  function ensureEra(role, era) {
+    if (!role || !era || ERA_ROLES.indexOf(role) < 0) return;
+    const id = eraFile(role, era);
+    if (frames[id]) return;
+    frames[id] = null;
+    loadInto(frames, "eras", id);
+  }
+
+  function preloadEras() {
+    const queue = [];
+    ERA_ROLES.forEach(function (role) {
+      ERA_IDS.forEach(function (era) { queue.push([role, era]); });
+    });
+    let i = 0;
+    function step() {
+      if (i >= queue.length) return;
+      ensureEra(queue[i][0], queue[i][1]);
+      i += 1;
+      setTimeout(step, 30);
+    }
+    setTimeout(step, 60);
+  }
 
   function alive(img) {
     if (!img) return false;
@@ -258,7 +289,10 @@
     opt = opt || {};
     const role = opt.role || (opt.team === "enemy" ? "grunt" : "trooper");
     const meta = SPRITES[role];
-    const img = frames[role];
+    const era = opt.era || "ww2";
+    const eraImg = frames[eraFile(role, era)];
+    if (opt.team !== "enemy") ensureEra(role, era);
+    const img = alive(eraImg) ? eraImg : frames[role];
     if (!meta || !alive(img)) return false;
 
     const aim = opt.aim || 0;
@@ -295,7 +329,17 @@
     let tint = null;
     if (!hidden && opt.team === "enemy" && flash > 0.05) tint = "rgba(255,255,255,0.45)";
     else if (!hidden && opt.slow && opt.slow < 0.92) tint = "rgba(150, 190, 255, 0.22)";
+    else if (!hidden && opt.team === "enemy" && era === "nam") tint = "rgba(48, 78, 32, 0.34)";
+    else if (!hidden && opt.team === "enemy" && era === "now") tint = "rgba(150, 116, 62, 0.36)";
+    else if (!hidden && opt.team === "enemy" && era === "next") tint = "rgba(12, 16, 24, 0.5)";
     blit(ctx, img, -meta.w * meta.ax, -meta.h * meta.ay, meta.w, meta.h, tint);
+    if (opt.team === "enemy" && era === "next") {
+      ctx.fillStyle = "rgba(90, 220, 255, 0.9)";
+      ctx.fillRect(-7, -meta.h * meta.ay * 0.62, 14, 2.2);
+    } else if (opt.team === "enemy" && era === "now") {
+      ctx.fillStyle = "#c4a574";
+      ctx.fillRect(-6, -meta.h * meta.ay * 0.7, 12, 2.4);
+    }
 
     if (opt.team !== "enemy") {
       const scarf = SCARF[skinOf(opt)];
@@ -421,5 +465,17 @@
     drawUnit: drawUnit,
     drawCameo: drawCameo,
     drawBust: drawBust,
+    hasEra: function (role, era) { return alive(frames[eraFile(role, era)]); },
+    ensureEra: ensureEra,
+    drawEra: function (ctx, role, era, x, y, w, h) {
+      ensureEra(role, era);
+      const img = frames[eraFile(role, era)];
+      if (!alive(img) || w < 4 || h < 4) return false;
+      const sc = Math.min((w * 0.92) / 40, (h * 0.92) / 44);
+      const dw = 40 * sc;
+      const dh = 44 * sc;
+      ctx.drawImage(img, x + (w - dw) / 2, y + h - dh, dw, dh);
+      return true;
+    },
   };
 })(typeof window !== "undefined" ? window : globalThis);
