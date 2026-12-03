@@ -1063,6 +1063,40 @@
     return i >= 0 && i < order.length - 1 ? order[i + 1] : null;
   };
 
+  // Trooper art follows the deepest branch, not the chevron total.
+  // Tier 1 stays 1944, 2 is Korea/Vietnam, 3 is modern desert, 4 is future.
+  B.trooperCodes = { marksman: "m", fireteam: "f", grenadier: "g" };
+  B.trooperEraLabel = { ww2: "1944", nam: "KOREA / VIETNAM", now: "MODERN DESERT", next: "FUTURE" };
+  B.trooperLook = function (ranks, last) {
+    const ids = ["marksman", "fireteam", "grenadier"];
+    const eraOf = ["ww2", "ww2", "nam", "now", "next"];
+    let best = 0;
+    let winners = [];
+    ids.forEach(function (id) {
+      const r = (ranks && ranks[id]) || 0;
+      if (r > best) {
+        best = r;
+        winners = [id];
+      } else if (r === best && r > 0) winners.push(id);
+    });
+    if (!best) return { file: "trooper-base", era: "ww2", branch: "", tier: 0 };
+    let pick = winners[0];
+    if (winners.length > 1 && last && winners.indexOf(last) >= 0) pick = last;
+    const tier = Math.max(0, Math.min(4, (ranks && ranks[pick]) || 0));
+    return {
+      file: "trooper-" + B.trooperCodes[pick] + tier,
+      era: eraOf[tier] || "ww2",
+      branch: pick,
+      tier: tier,
+    };
+  };
+  B.trooperPlate = function (pathId, tier) {
+    const code = B.trooperCodes[pathId];
+    const n = Math.max(0, Math.min(4, tier || 0));
+    if (!code || n < 1) return "trooper-base";
+    return "trooper-" + code + n;
+  };
+
   B.statsFor = function statsFor(type, rank) {
     const def = B.towers[type];
     const stats = Object.assign({ name: def.name }, def.base);

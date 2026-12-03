@@ -2,7 +2,7 @@
 // Maps are 800×1140 paintings drawn into the 400×570 world.
 // Sprites are 3× cut-outs drawn at the manifest's logical size and anchor.
 (function (root) {
-  const VERSION = "2026-12-03a";
+  const VERSION = "2026-12-03b";
   const SHOW = 1.18;
   const SPRITES = {
     trooper: { w: 31.0, h: 42.0, ax: 0.382, ay: 0.944 },
@@ -89,28 +89,41 @@
 
   const ERA_ROLES = ["trooper", "longshot", "gatling", "flame", "mortar", "doc", "tread", "engineer", "mines", "tent", "sky", "chopper", "radio", "gunner"];
   const ERA_IDS = ["ww2", "nam", "now", "next"];
+  const TROOPER_LOOKS = ["base", "m1", "m2", "m3", "m4", "f1", "f2", "f3", "f4", "g1", "g2", "g3", "g4"].map(function (id) {
+    return "trooper-" + id;
+  });
 
   function eraFile(role, era) {
     return role + "-" + era;
   }
 
+  function ensureFrame(id, kind) {
+    if (!id || frames[id]) return;
+    loadInto(frames, kind, id);
+  }
+
   function ensureEra(role, era) {
     if (!role || !era || ERA_ROLES.indexOf(role) < 0) return;
-    const id = eraFile(role, era);
-    if (frames[id]) return;
-    frames[id] = null;
-    loadInto(frames, "eras", id);
+    if (role === "trooper") return;
+    ensureFrame(eraFile(role, era), "eras");
+  }
+
+  function ensureLook(id) {
+    if (TROOPER_LOOKS.indexOf(id) < 0) return;
+    ensureFrame(id, "looks");
   }
 
   function preloadEras() {
     const queue = [];
     ERA_ROLES.forEach(function (role) {
-      ERA_IDS.forEach(function (era) { queue.push([role, era]); });
+      if (role === "trooper") return;
+      ERA_IDS.forEach(function (era) { queue.push(["eras", eraFile(role, era)]); });
     });
+    TROOPER_LOOKS.forEach(function (id) { queue.push(["looks", id]); });
     let i = 0;
     function step() {
       if (i >= queue.length) return;
-      ensureEra(queue[i][0], queue[i][1]);
+      ensureFrame(queue[i][1], queue[i][0]);
       i += 1;
       setTimeout(step, 30);
     }
@@ -290,10 +303,18 @@
     const role = opt.role || (opt.team === "enemy" ? "grunt" : "trooper");
     const meta = SPRITES[role];
     const era = opt.era || "ww2";
-    const eraImg = frames[eraFile(role, era)];
-    if (opt.team !== "enemy") ensureEra(role, era);
-    const img = alive(eraImg) ? eraImg : frames[role];
+    const lookId = opt.team !== "enemy" ? (opt.look || "") : "";
+    let img = null;
+    if (lookId) {
+      ensureLook(lookId);
+      img = alive(frames[lookId]) ? frames[lookId] : frames[role];
+    } else {
+      if (opt.team !== "enemy") ensureEra(role, era);
+      const eraImg = frames[eraFile(role, era)];
+      img = alive(eraImg) ? eraImg : frames[role];
+    }
     if (!meta || !alive(img)) return false;
+    const plated = !!(lookId && img === frames[lookId]);
 
     const aim = opt.aim || 0;
     const face = Math.cos(aim) >= 0 ? 1 : -1;
@@ -303,6 +324,8 @@
     const firing = flash > 0.02 && opt.team !== "enemy";
     const kick = firing ? Math.min(1, flash) * 4 : 0;
     const hidden = (role === "sneak" || role === "camo") && !opt.revealed;
+    const group = plated && (lookId === "trooper-f1" || lookId === "trooper-f2" || lookId === "trooper-f4");
+    const ax = group ? 0.5 : meta.ax;
     const sx = (1 + beat * 0.055) * (firing ? 0.94 : 1);
     const sy = (1 - beat * 0.045) * (1 + Math.min(0.12, flash * 0.2));
     const bob = beat * (opt.team === "enemy" ? 1.5 : 2.1);
@@ -332,7 +355,7 @@
     else if (!hidden && opt.team === "enemy" && era === "nam") tint = "rgba(48, 78, 32, 0.34)";
     else if (!hidden && opt.team === "enemy" && era === "now") tint = "rgba(150, 116, 62, 0.36)";
     else if (!hidden && opt.team === "enemy" && era === "next") tint = "rgba(12, 16, 24, 0.5)";
-    blit(ctx, img, -meta.w * meta.ax, -meta.h * meta.ay, meta.w, meta.h, tint);
+    blit(ctx, img, -meta.w * ax, -meta.h * meta.ay, meta.w, meta.h, tint);
     if (opt.team === "enemy" && era === "next") {
       ctx.fillStyle = "rgba(90, 220, 255, 0.9)";
       ctx.fillRect(-7, -meta.h * meta.ay * 0.62, 14, 2.2);
@@ -341,7 +364,7 @@
       ctx.fillRect(-6, -meta.h * meta.ay * 0.7, 12, 2.4);
     }
 
-    if (opt.team !== "enemy") {
+    if (opt.team !== "enemy" && !plated) {
       const scarf = SCARF[skinOf(opt)];
       if (scarf) {
         ctx.save();
@@ -466,7 +489,19 @@
     drawCameo: drawCameo,
     drawBust: drawBust,
     hasEra: function (role, era) { return alive(frames[eraFile(role, era)]); },
+    hasLook: function (id) { return alive(frames[id]); },
     ensureEra: ensureEra,
+    ensureLook: ensureLook,
+    drawLook: function (ctx, id, x, y, w, h) {
+      ensureLook(id);
+      const img = frames[id];
+      if (!alive(img) || w < 4 || h < 4) return false;
+      const sc = Math.min((w * 0.96) / img.width, (h * 0.9) / img.height);
+      const dw = img.width * sc;
+      const dh = img.height * sc;
+      ctx.drawImage(img, x + (w - dw) / 2, y + h - dh - 1, dw, dh);
+      return true;
+    },
     drawEra: function (ctx, role, era, x, y, w, h) {
       ensureEra(role, era);
       const img = frames[eraFile(role, era)];
