@@ -1087,6 +1087,11 @@
       codes: { heat: "h", cone: "n", tar: "t" },
       pips: { heat: "#e6c15a", cone: "#d64545", tar: "#3ec8e6" },
     },
+    mortar: {
+      ids: ["heavy", "battery", "smoke"],
+      codes: { heavy: "h", battery: "b", smoke: "s" },
+      pips: { heavy: "#e6c15a", battery: "#d64545", smoke: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];
