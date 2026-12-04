@@ -1082,6 +1082,11 @@
       codes: { belt: "b", suppress: "p", tracer: "r" },
       pips: { belt: "#e6c15a", suppress: "#d64545", tracer: "#3ec8e6" },
     },
+    flame: {
+      ids: ["heat", "cone", "tar"],
+      codes: { heat: "h", cone: "n", tar: "t" },
+      pips: { heat: "#e6c15a", cone: "#d64545", tar: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];
