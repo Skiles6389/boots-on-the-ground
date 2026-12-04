@@ -1,1 +1,1 @@
-window.BOTG_BUILD = "v2026-12-03e";
+window.BOTG_BUILD = "v2026-12-04a";
