@@ -1092,6 +1092,11 @@
       codes: { heavy: "h", battery: "b", smoke: "s" },
       pips: { heavy: "#e6c15a", battery: "#d64545", smoke: "#3ec8e6" },
     },
+    doc: {
+      ids: ["ward", "tempo", "reach"],
+      codes: { ward: "w", tempo: "t", reach: "r" },
+      pips: { ward: "#e6c15a", tempo: "#d64545", reach: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];
