@@ -1097,6 +1097,11 @@
       codes: { ward: "w", tempo: "t", reach: "r" },
       pips: { ward: "#e6c15a", tempo: "#d64545", reach: "#3ec8e6" },
     },
+    tread: {
+      ids: ["bore", "patrol", "coax"],
+      codes: { bore: "b", patrol: "p", coax: "c" },
+      pips: { bore: "#e6c15a", patrol: "#d64545", coax: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];

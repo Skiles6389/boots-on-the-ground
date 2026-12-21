@@ -2,7 +2,7 @@
 // Maps are 800×1140 paintings drawn into the 400×570 world.
 // Sprites are 3× cut-outs drawn at the manifest's logical size and anchor.
 (function (root) {
-  const VERSION = "v2026-12-21a";
+  const VERSION = "v2026-12-21b";
   const SHOW = 1.18;
   const SPRITES = {
     trooper: { w: 31.0, h: 42.0, ax: 0.382, ay: 0.944 },
@@ -107,7 +107,10 @@
   const DOC_LOOKS = ["base", "w1", "w2", "w3", "w4", "t1", "t2", "t3", "t4", "r1", "r2", "r3", "r4"].map(function (id) {
     return "doc-" + id;
   });
-  const BRANCH_LOOKS = TROOPER_LOOKS.concat(LONGSHOT_LOOKS, GATLING_LOOKS, FLAME_LOOKS, MORTAR_LOOKS, DOC_LOOKS);
+  const TREAD_LOOKS = ["base", "b1", "b2", "b3", "b4", "p1", "p2", "p3", "p4", "c1", "c2", "c3", "c4"].map(function (id) {
+    return "tread-" + id;
+  });
+  const BRANCH_LOOKS = TROOPER_LOOKS.concat(LONGSHOT_LOOKS, GATLING_LOOKS, FLAME_LOOKS, MORTAR_LOOKS, DOC_LOOKS, TREAD_LOOKS);
 
   function eraFile(role, era) {
     return role + "-" + era;
@@ -120,7 +123,7 @@
 
   function ensureEra(role, era) {
     if (!role || !era || ERA_ROLES.indexOf(role) < 0) return;
-    if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc") return;
+    if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread") return;
     ensureFrame(eraFile(role, era), "eras");
   }
 
@@ -132,7 +135,7 @@
   function preloadEras() {
     const queue = [];
     ERA_ROLES.forEach(function (role) {
-      if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc") return;
+      if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread") return;
       ERA_IDS.forEach(function (era) { queue.push(["eras", eraFile(role, era)]); });
     });
     BRANCH_LOOKS.forEach(function (id) { queue.push(["looks", id]); });
