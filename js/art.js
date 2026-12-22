@@ -2,7 +2,7 @@
 // Maps are 800×1140 paintings drawn into the 400×570 world.
 // Sprites are 3× cut-outs drawn at the manifest's logical size and anchor.
 (function (root) {
-  const VERSION = "v2026-12-21c";
+  const VERSION = "v2026-12-22a";
   const SHOW = 1.18;
   const SPRITES = {
     trooper: { w: 31.0, h: 42.0, ax: 0.382, ay: 0.944 },
@@ -113,7 +113,10 @@
   const ENGINEER_LOOKS = ["base", "f1", "f2", "f3", "f4", "q1", "q2", "q3", "q4", "r1", "r2", "r3", "r4"].map(function (id) {
     return "engineer-" + id;
   });
-  const BRANCH_LOOKS = TROOPER_LOOKS.concat(LONGSHOT_LOOKS, GATLING_LOOKS, FLAME_LOOKS, MORTAR_LOOKS, DOC_LOOKS, TREAD_LOOKS, ENGINEER_LOOKS);
+  const MINES_LOOKS = ["base", "c1", "c2", "c3", "c4", "b1", "b2", "b3", "b4", "o1", "o2", "o3", "o4"].map(function (id) {
+    return "mines-" + id;
+  });
+  const BRANCH_LOOKS = TROOPER_LOOKS.concat(LONGSHOT_LOOKS, GATLING_LOOKS, FLAME_LOOKS, MORTAR_LOOKS, DOC_LOOKS, TREAD_LOOKS, ENGINEER_LOOKS, MINES_LOOKS);
 
   function eraFile(role, era) {
     return role + "-" + era;
@@ -126,7 +129,7 @@
 
   function ensureEra(role, era) {
     if (!role || !era || ERA_ROLES.indexOf(role) < 0) return;
-    if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer") return;
+    if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer" || role === "mines") return;
     ensureFrame(eraFile(role, era), "eras");
   }
 
@@ -138,7 +141,7 @@
   function preloadEras() {
     const queue = [];
     ERA_ROLES.forEach(function (role) {
-      if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer") return;
+      if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer" || role === "mines") return;
       ERA_IDS.forEach(function (era) { queue.push(["eras", eraFile(role, era)]); });
     });
     BRANCH_LOOKS.forEach(function (id) { queue.push(["looks", id]); });
