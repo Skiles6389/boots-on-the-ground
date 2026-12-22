@@ -2,7 +2,7 @@
 // Maps are 800×1140 paintings drawn into the 400×570 world.
 // Sprites are 3× cut-outs drawn at the manifest's logical size and anchor.
 (function (root) {
-  const VERSION = "v2026-12-22c";
+  const VERSION = "v2026-12-22d";
   const SHOW = 1.18;
   const SPRITES = {
     trooper: { w: 31.0, h: 42.0, ax: 0.382, ay: 0.944 },
@@ -122,7 +122,10 @@
   const SKY_LOOKS = ["base", "f1", "f2", "f3", "f4", "m1", "m2", "m3", "m4", "u1", "u2", "u3", "u4"].map(function (id) {
     return "sky-" + id;
   });
-  const BRANCH_LOOKS = TROOPER_LOOKS.concat(LONGSHOT_LOOKS, GATLING_LOOKS, FLAME_LOOKS, MORTAR_LOOKS, DOC_LOOKS, TREAD_LOOKS, ENGINEER_LOOKS, MINES_LOOKS, TENT_LOOKS, SKY_LOOKS);
+  const CHOPPER_LOOKS = ["base", "g1", "g2", "g3", "g4", "s1", "s2", "s3", "s4", "r1", "r2", "r3", "r4"].map(function (id) {
+    return "chopper-" + id;
+  });
+  const BRANCH_LOOKS = TROOPER_LOOKS.concat(LONGSHOT_LOOKS, GATLING_LOOKS, FLAME_LOOKS, MORTAR_LOOKS, DOC_LOOKS, TREAD_LOOKS, ENGINEER_LOOKS, MINES_LOOKS, TENT_LOOKS, SKY_LOOKS, CHOPPER_LOOKS);
 
   function eraFile(role, era) {
     return role + "-" + era;
@@ -135,7 +138,7 @@
 
   function ensureEra(role, era) {
     if (!role || !era || ERA_ROLES.indexOf(role) < 0) return;
-    if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer" || role === "mines" || role === "tent" || role === "sky") return;
+    if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer" || role === "mines" || role === "tent" || role === "sky" || role === "chopper") return;
     ensureFrame(eraFile(role, era), "eras");
   }
 
@@ -147,7 +150,7 @@
   function preloadEras() {
     const queue = [];
     ERA_ROLES.forEach(function (role) {
-      if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer" || role === "mines" || role === "tent" || role === "sky") return;
+      if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer" || role === "mines" || role === "tent" || role === "sky" || role === "chopper") return;
       ERA_IDS.forEach(function (era) { queue.push(["eras", eraFile(role, era)]); });
     });
     BRANCH_LOOKS.forEach(function (id) { queue.push(["looks", id]); });
@@ -367,20 +370,27 @@
       ax = 0.45;
       ay = stand.ay;
     }
+    // The pad plate is taller than the old flying sprite, and it sits on the grass.
+    if (plated && role === "chopper") {
+      dw = 58;
+      dh = 58 * (132 / 120);
+      ax = 0.5;
+      ay = 0.94;
+    }
     const sx = (1 + beat * 0.055) * (firing ? 0.94 : 1);
     const sy = (1 - beat * 0.045) * (1 + Math.min(0.12, flash * 0.2));
     const bob = beat * (opt.team === "enemy" ? 1.5 : 2.1);
 
-    if (!meta.center) {
+    if (!meta.center || (plated && role === "chopper")) {
       ctx.save();
       ctx.translate(x, y + 2);
       ctx.fillStyle = "rgba(12, 10, 8, 0.28)";
       ctx.beginPath();
-      ctx.ellipse(0, 1, Math.max(9, (plated && role === "longshot" ? dw : meta.w) * 0.42), 6.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 1, Math.max(9, (plated && (role === "longshot" || role === "chopper") ? dw : meta.w) * 0.42), 6.4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "rgba(12, 10, 8, 0.45)";
       ctx.beginPath();
-      ctx.ellipse(0, 0, Math.max(6, meta.w * 0.26), 3.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, Math.max(6, (plated && role === "chopper" ? dw : meta.w) * 0.26), 3.6, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -442,7 +452,7 @@
       }
     }
 
-    if (role === "chopper") {
+    if (role === "chopper" && !plated) {
       const spin = opt.spin || opt.phase || 0;
       ctx.save();
       ctx.rotate(spin * 1.7);

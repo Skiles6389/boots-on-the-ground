@@ -1122,6 +1122,11 @@
       codes: { flak: "f", missile: "m", dual: "u" },
       pips: { flak: "#e6c15a", missile: "#d64545", dual: "#3ec8e6" },
     },
+    chopper: {
+      ids: ["gunship", "strike", "recon"],
+      codes: { gunship: "g", strike: "s", recon: "r" },
+      pips: { gunship: "#e6c15a", strike: "#d64545", recon: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];
