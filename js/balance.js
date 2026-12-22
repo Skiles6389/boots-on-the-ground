@@ -1112,6 +1112,11 @@
       codes: { charges: "c", belt: "b", bore: "o" },
       pips: { charges: "#e6c15a", belt: "#d64545", bore: "#3ec8e6" },
     },
+    tent: {
+      ids: ["aid", "canteen", "dressing"],
+      codes: { aid: "a", canteen: "k", dressing: "d" },
+      pips: { aid: "#e6c15a", canteen: "#d64545", dressing: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];
