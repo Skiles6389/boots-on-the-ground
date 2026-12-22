@@ -1107,6 +1107,11 @@
       codes: { fort: "f", quarter: "q", radar: "r" },
       pips: { fort: "#e6c15a", quarter: "#d64545", radar: "#3ec8e6" },
     },
+    mines: {
+      ids: ["charges", "belt", "bore"],
+      codes: { charges: "c", belt: "b", bore: "o" },
+      pips: { charges: "#e6c15a", belt: "#d64545", bore: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];
