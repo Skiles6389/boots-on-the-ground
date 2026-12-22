@@ -1117,6 +1117,11 @@
       codes: { aid: "a", canteen: "k", dressing: "d" },
       pips: { aid: "#e6c15a", canteen: "#d64545", dressing: "#3ec8e6" },
     },
+    sky: {
+      ids: ["flak", "missile", "dual"],
+      codes: { flak: "f", missile: "m", dual: "u" },
+      pips: { flak: "#e6c15a", missile: "#d64545", dual: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];
