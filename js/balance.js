@@ -1102,6 +1102,11 @@
       codes: { bore: "b", patrol: "p", coax: "c" },
       pips: { bore: "#e6c15a", patrol: "#d64545", coax: "#3ec8e6" },
     },
+    engineer: {
+      ids: ["fort", "quarter", "radar"],
+      codes: { fort: "f", quarter: "q", radar: "r" },
+      pips: { fort: "#e6c15a", quarter: "#d64545", radar: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];
