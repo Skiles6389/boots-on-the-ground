@@ -19,7 +19,7 @@ concurrency:
 jobs:
   testflight:
     name: Build & upload IPA
-    runs-on: macos-14
+    runs-on: macos-15-intel
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
