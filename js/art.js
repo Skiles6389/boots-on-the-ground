@@ -2,7 +2,7 @@
 // Maps are 800×1140 paintings drawn into the 400×570 world.
 // Sprites are 3× cut-outs drawn at the manifest's logical size and anchor.
 (function (root) {
-  const VERSION = "v2026-12-23a";
+  const VERSION = "v2026-12-23b";
   const SHOW = 1.18;
   const SPRITES = {
     trooper: { w: 31.0, h: 42.0, ax: 0.382, ay: 0.944 },
@@ -128,7 +128,10 @@
   const RADIO_LOOKS = ["base", "s1", "s2", "s3", "s4", "n1", "n2", "n3", "n4", "r1", "r2", "r3", "r4"].map(function (id) {
     return "radio-" + id;
   });
-  const BRANCH_LOOKS = TROOPER_LOOKS.concat(LONGSHOT_LOOKS, GATLING_LOOKS, FLAME_LOOKS, MORTAR_LOOKS, DOC_LOOKS, TREAD_LOOKS, ENGINEER_LOOKS, MINES_LOOKS, TENT_LOOKS, SKY_LOOKS, CHOPPER_LOOKS, RADIO_LOOKS);
+  const GUNNER_LOOKS = ["base", "t1", "t2", "t3", "t4", "i1", "i2", "i3", "i4", "e1", "e2", "e3", "e4"].map(function (id) {
+    return "gunner-" + id;
+  });
+  const BRANCH_LOOKS = TROOPER_LOOKS.concat(LONGSHOT_LOOKS, GATLING_LOOKS, FLAME_LOOKS, MORTAR_LOOKS, DOC_LOOKS, TREAD_LOOKS, ENGINEER_LOOKS, MINES_LOOKS, TENT_LOOKS, SKY_LOOKS, CHOPPER_LOOKS, RADIO_LOOKS, GUNNER_LOOKS);
 
   function eraFile(role, era) {
     return role + "-" + era;
@@ -141,7 +144,7 @@
 
   function ensureEra(role, era) {
     if (!role || !era || ERA_ROLES.indexOf(role) < 0) return;
-    if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer" || role === "mines" || role === "tent" || role === "sky" || role === "chopper" || role === "radio") return;
+    if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer" || role === "mines" || role === "tent" || role === "sky" || role === "chopper" || role === "radio" || role === "gunner") return;
     ensureFrame(eraFile(role, era), "eras");
   }
 
@@ -153,7 +156,7 @@
   function preloadEras() {
     const queue = [];
     ERA_ROLES.forEach(function (role) {
-      if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer" || role === "mines" || role === "tent" || role === "sky" || role === "chopper" || role === "radio") return;
+      if (role === "trooper" || role === "longshot" || role === "gatling" || role === "flame" || role === "mortar" || role === "doc" || role === "tread" || role === "engineer" || role === "mines" || role === "tent" || role === "sky" || role === "chopper" || role === "radio" || role === "gunner") return;
       ERA_IDS.forEach(function (era) { queue.push(["eras", eraFile(role, era)]); });
     });
     BRANCH_LOOKS.forEach(function (id) { queue.push(["looks", id]); });
