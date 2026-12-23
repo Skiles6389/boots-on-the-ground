@@ -1132,6 +1132,11 @@
       codes: { strike: "s", net: "n", relay: "r" },
       pips: { strike: "#e6c15a", net: "#d64545", relay: "#3ec8e6" },
     },
+    gunner: {
+      ids: ["twin", "incendiary", "exo"],
+      codes: { twin: "t", incendiary: "i", exo: "e" },
+      pips: { twin: "#e6c15a", incendiary: "#d64545", exo: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];
