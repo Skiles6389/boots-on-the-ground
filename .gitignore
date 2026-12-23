@@ -2,3 +2,9 @@
 _site/
 tools/sim/last-run.json
 tools/sim/nightly-report.md
+
+# Synced static web game inside the iOS wrapper (populated by ios/scripts/sync-web.sh)
+ios/BootsOnTheGround/WebApp/**
+!ios/BootsOnTheGround/WebApp/.gitkeep
+ios/**/*.xcuserstate
+ios/**/xcuserdata/
