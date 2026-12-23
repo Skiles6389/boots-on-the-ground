@@ -1127,6 +1127,11 @@
       codes: { gunship: "g", strike: "s", recon: "r" },
       pips: { gunship: "#e6c15a", strike: "#d64545", recon: "#3ec8e6" },
     },
+    radio: {
+      ids: ["strike", "net", "relay"],
+      codes: { strike: "s", net: "n", relay: "r" },
+      pips: { strike: "#e6c15a", net: "#d64545", relay: "#3ec8e6" },
+    },
   };
   B.branchLook = function (type, ranks, last) {
     const kit = B.branchKits[type];
